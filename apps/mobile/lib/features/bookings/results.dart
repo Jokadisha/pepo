@@ -61,9 +61,16 @@ class _ResultsState extends State<Results> {
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Text(details(trip), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 20),
-        const Text('Vols fictifs · Prix total pour tous les voyageurs'),
+        Text(Api.travelport
+            ? 'Travelport · Préproduction · Consultation uniquement'
+            : 'Vols fictifs · Prix total pour tous les voyageurs'),
+        if (widget.offers.isEmpty)
+          const Text('Aucune offre disponible pour ce trajet.'),
         if (busy) const LinearProgressIndicator(),
         for (final offer in widget.offers)
+          if (Api.travelport)
+            SandboxOffer(offer)
+          else
           Card(color: Colors.white, child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -75,6 +82,38 @@ class _ResultsState extends State<Results> {
             ]),
           )),
       ]),
+    );
+  }
+}
+
+class SandboxOffer extends StatelessWidget {
+  const SandboxOffer(this.offer, {super.key});
+  final Json offer;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Card(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final leg in ['outbound', 'inbound'])
+            if ((offer[leg] as List).isNotEmpty) ...[
+              Text(leg == 'outbound' ? 'Aller' : 'Retour', style: theme.titleMedium),
+              for (final segment in (offer[leg] as List).cast<Json>())
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text('${segment["flight"]} · ${segment["origin"]} → ${segment["destination"]}\n'
+                      'Départ  ${segment["depart"].replaceFirst("T", " ")}\n'
+                      'Arrivée  ${segment["arrive"].replaceFirst("T", " ")}'),
+                ),
+            ],
+          const Divider(),
+          Text('Total indicatif · ${offer["total"]} ${offer["currency"]}',
+              style: theme.titleMedium),
+        ]),
+      ),
     );
   }
 }
