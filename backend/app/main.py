@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -8,13 +9,19 @@ from app.core.store import Local, store
 from app.features.accounts.routes import router as accounts
 from app.features.bookings.routes import router as bookings
 from app.features.flights.routes import router as flights
+from app.features.flights.travelport import Travelport
+from app.features.flights.travelport import router as travelport
 from app.features.payments.routes import router as payments
 
 
 @asynccontextmanager
 async def lifespan(app):
     store()
-    yield
+    with httpx.Client(
+        timeout=httpx.Timeout(15, connect=4), follow_redirects=False, trust_env=False
+    ) as client:
+        app.state.travelport = Travelport(client)
+        yield
 
 
 app = FastAPI(
@@ -23,7 +30,7 @@ app = FastAPI(
     lifespan=lifespan,
     description="Données fictives uniquement. Aucun débit ni émission de billet.",
 )
-for router in (accounts, flights, bookings, payments):
+for router in (accounts, flights, bookings, payments, travelport):
     app.include_router(router, prefix="/v1")
 
 
