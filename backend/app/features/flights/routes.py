@@ -25,7 +25,12 @@ class Search(BaseModel):
         today = datetime.now(ZoneInfo("Africa/Kinshasa")).date()
         if self.origin == self.destination:
             raise ValueError("Choisissez deux villes différentes.")
-        if not today < self.departure <= (self.inbound or self.departure) <= today + timedelta(days=365):
+        if (
+            not today
+            < self.departure
+            <= (self.inbound or self.departure)
+            <= today + timedelta(days=365)
+        ):
             raise ValueError("Dates invalides.")
         if self.inbound == self.departure:
             raise ValueError("Retour dès le lendemain.")
@@ -39,7 +44,34 @@ def search(query: Search):
     if query.cabin == "Business":
         multiplier *= 2
     return [
-        dict(slot=i, outbound=time, returning=back if query.inbound else None,
-             total=(base + i * 35) * multiplier, currency="USD", simulated=True)
+        dict(
+            slot=i,
+            outbound=time,
+            returning=back if query.inbound else None,
+            total=(base + i * 35) * multiplier,
+            currency="USD",
+            simulated=True,
+        )
         for i, (time, back) in enumerate([("08:15", "14:30"), ("16:40", "18:20")])
+    ]
+
+
+cities = {
+    "FIH": "Kinshasa",
+    "FBM": "Lubumbashi",
+    "FKI": "Kisangani",
+    "KGL": "Kigali",
+    "NBO": "Nairobi",
+    "JNB": "Johannesburg",
+    "ADD": "Addis-Abeba",
+    "ABJ": "Abidjan",
+}
+
+
+@router.get("/airports")
+def airports(q: str = ""):
+    return [
+        {"code": k, "city": v}
+        for k, v in cities.items()
+        if q.casefold() in f"{k} {v}".casefold()
     ]
