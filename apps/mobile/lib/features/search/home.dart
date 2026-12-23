@@ -50,7 +50,7 @@ class _HomeState extends State<Home> {
       'inbound':round ? inbound.toIso8601String().split('T').first : null,
     };
     try {
-      final data = await Api.post('flights/search', trip) as List;
+      final data = await Api.post(Api.travelport ? 'flights/travelport/search' : 'flights/search', trip) as List;
       if (!mounted) return;
       final record = await Navigator.push<Json>(context,
         MaterialPageRoute(builder: (_) => Results(trip, data.cast<Json>())));
@@ -62,7 +62,7 @@ class _HomeState extends State<Home> {
       }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Recherche impossible. Vérifiez la connexion et les dates.')));
+        const SnackBar(content: Text('Recherche indisponible. Vérifiez les dates ou le service de recherche.')));
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -163,7 +163,7 @@ class _HomeState extends State<Home> {
           const Row(children: [
             Icon(Icons.air_rounded, color: Color(0xffffd697), size: 36),
             Text(' mpepo', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24, color: Colors.white)),
-            Spacer(), Text('DÉMO', style: TextStyle(color: Color(0xffffd697), letterSpacing: 2)),
+            Spacer(), Text(Api.travelport ? 'TEST PP' : 'DÉMO', style: TextStyle(color: Color(0xffffd697), letterSpacing: 2)),
           ]),
           const SizedBox(height: 24),
           Text(tab == 0 ? 'Où allez-vous ?' : 'Mes voyages',
