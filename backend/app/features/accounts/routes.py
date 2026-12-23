@@ -1,7 +1,9 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Literal
-from app.core.store import store, identity
+
+from app.core.store import identity, store
 from app.features.flights.routes import Airport
 
 router = APIRouter(prefix="/me", tags=["Compte"])
