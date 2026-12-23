@@ -8,3 +8,6 @@ serviceAccount*.json
 .dart_tool/
 build/
 .idea/
+
+*.sqlite3*
+*.db

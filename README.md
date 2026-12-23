@@ -22,7 +22,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
 ```
 
-Ouvrir http://127.0.0.1:8000/docs pour tester les routes. La mémoire du processus est vidée au redémarrage.
+Ouvrir http://127.0.0.1:8000/docs pour tester les routes. SQLite conserve les dossiers dans le fichier .mpepo-demo.sqlite3 du répertoire utilisateur. Le mode local partage un seul compte. Garder le serveur sur 127.0.0.1.
 
 Dans un deuxième terminal à la racine avec Flutter stable et un émulateur Android démarré, générer les projets natifs puis démarrer l’application.
 
@@ -48,8 +48,6 @@ Sur simulateur iOS, utiliser macOS et Xcode avec la même URL locale. Le script 
 
 Choisir Kinshasa vers Lubumbashi, aller-retour, deux adultes en économie. La première offre doit afficher 580 USD. Confirmer et retrouver la référence DEMO dans Mes voyages. Cette liste reste en mémoire sur le téléphone pendant la session uniquement.
 
-## Firestore facultatif
+## Backend 0.2
 
-Réserver cette API à un environnement local isolé. Pour tester la persistance, utiliser un projet Firebase de développement avec Firestore et des identifiants Google par défaut disponibles uniquement côté serveur. Définir MPEPO_STORE=firebase et GOOGLE_CLOUD_PROJECT dans le terminal du serveur avant le démarrage. Garder tout fichier de compte de service hors du dépôt. Le SDK Admin écrit dans mpepo_demo. La règle fournie interdit les accès clients directs et doit être intégrée aux règles du projet de test avant utilisation.
-
-Avant exposition publique, ajouter Firebase Auth avec contrôle du propriétaire, limitation de débit et historique par compte. Remplacer les données fictives par un fournisseur aérien avec revalidation du prix et gestion du PNR avant tout paiement.
+[Guide des 16 opérations et de Firebase](backend/README.md). Les écrans Flutter actuels utilisent uniquement la recherche et la réservation initiale en mode local. Les nouvelles étapes sont accessibles dans Swagger.

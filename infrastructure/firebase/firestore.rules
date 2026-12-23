@@ -1,6 +1,9 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /mpepo_v1/{document=**} {
+      allow read, write: if false;
+    }
     match /mpepo_demo/{id} {
       allow read, write: if false;
     }
