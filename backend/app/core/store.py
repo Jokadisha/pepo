@@ -71,7 +71,16 @@ class Firebase:
         self.app = firebase_admin.initialize_app(
             options={"projectId": os.environ["GOOGLE_CLOUD_PROJECT"]}
         )
-        self.db = firestore.client(self.app)
+        if os.getenv("FIRESTORE_EMULATOR_HOST"):
+            from google.auth.credentials import AnonymousCredentials
+            from google.cloud.firestore_v1 import Client
+
+            self.db = Client(
+                project=os.environ["GOOGLE_CLOUD_PROJECT"],
+                credentials=AnonymousCredentials(),
+            )
+        else:
+            self.db = firestore.client(self.app)
 
     def root(self, owner):
         return self.db.collection("mpepo_v1").document(
