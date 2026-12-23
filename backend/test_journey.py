@@ -121,6 +121,7 @@ def test_invalid():
 
 def test_firebase_auth(monkeypatch):
     from firebase_admin import auth
+
     from app.core import store as module
 
     monkeypatch.setattr(module, "store", lambda: object())
@@ -138,3 +139,40 @@ def test_firebase_auth(monkeypatch):
 
 def test_schema():
     assert "/v1/bookings" in client.get("/openapi.json").json()["paths"]
+
+
+def test_rewards_and_inbox():
+    path = reserve()
+    client.put(path + "/passengers", json=manifest)
+    client.post(path + "/payments/simulate", json=pay())
+    assert client.get("/v1/me/rewards").json()["points"] == 215
+    client.post(path + "/cancel")
+    assert client.get("/v1/me/rewards").json()["points"] == 0
+    events = client.get("/v1/me/notifications").json()["items"]
+    assert {e["type"] for e in events} == {"created", "confirmed_demo", "cancelled"}
+    assert "passengers" not in str(events)
+
+
+def test_firebase_emulator(monkeypatch):
+    import os
+
+    import pytest
+
+    if os.getenv("FIRESTORE_EMULATOR_HOST") != "127.0.0.1:8080":
+        pytest.skip("Local Firestore emulator required")
+    from firebase_admin import delete_app
+
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "demo-mpepo")
+    monkeypatch.setenv("MPEPO_STORE", "firebase")
+    owner = str(uuid4())
+    app.dependency_overrides[identity] = lambda: owner
+    db = store()
+    try:
+        path = reserve()
+        client.put(path + "/passengers", json=manifest)
+        assert client.post(path + "/payments/simulate", json=pay()).status_code == 200
+        assert client.get("/v1/me/rewards").json()["points"] == 215
+        assert len(client.get("/v1/bookings").json()["items"]) == 1
+        assert client.post(path + "/cancel").status_code == 200
+    finally:
+        delete_app(db.app)
