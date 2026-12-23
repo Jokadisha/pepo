@@ -73,3 +73,7 @@ docker build -t mpepo-api ./backend
 ```
 
 L’image attend Firebase par défaut. Avant toute exposition publique, prévoir HTTPS, limitation de débit, surveillance, politique de conservation des données et tests Firebase sur un projet dédié. Ne jamais raccorder la confirmation simulée à une émission réelle. Pour commercialiser, intégrer les offres et PNR du fournisseur aérien, la confirmation du prestataire de paiement côté serveur, le rapprochement et les règles de remboursement de chaque tarif.
+
+## Travelport Air v11
+
+[Configurer et tester la recherche en préproduction](TRAVELPORT.md). La nouvelle route POST /v1/flights/travelport/search est indépendante de la réservation simulée.
