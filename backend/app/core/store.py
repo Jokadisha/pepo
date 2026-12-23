@@ -48,6 +48,14 @@ class Local:
             )
             return [json.loads(row[0]) for row in rows]
 
+    def points(self, owner):
+        with closing(sqlite3.connect(self.path)) as db:
+            return db.execute(
+                """SELECT coalesce(sum(json_extract(data,'$.total')),0)
+                FROM docs WHERE owner=? AND json_extract(data,'$.status')='confirmed_demo'""",
+                (owner,),
+            ).fetchone()[0]
+
 
 class Firebase:
     def __init__(self):
@@ -95,6 +103,16 @@ class Firebase:
         if after:
             q = q.start_after({"id": after})
         return [doc.to_dict() for doc in q.limit(limit).stream()]
+
+    def points(self, owner):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        q = (
+            self.root(owner)
+            .collection("bookings")
+            .where(filter=FieldFilter("status", "==", "confirmed_demo"))
+        )
+        return q.sum("total").get()[0][0].value
 
 
 @lru_cache
