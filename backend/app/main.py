@@ -1,3 +1,4 @@
+import ssl
 from contextlib import asynccontextmanager
 
 import httpx
@@ -8,9 +9,11 @@ from fastapi.responses import JSONResponse
 from app.core.store import Local, store
 from app.features.accounts.routes import router as accounts
 from app.features.bookings.routes import router as bookings
+from app.features.flights.holds import router as holds
 from app.features.flights.routes import router as flights
 from app.features.flights.travelport import Travelport
 from app.features.flights.travelport import router as travelport
+from app.features.flights.workbench import router as workbench
 from app.features.payments.routes import router as payments
 
 
@@ -18,7 +21,10 @@ from app.features.payments.routes import router as payments
 async def lifespan(app):
     store()
     with httpx.Client(
-        timeout=httpx.Timeout(15, connect=4), follow_redirects=False, trust_env=False
+        verify=ssl.create_default_context(),
+        timeout=httpx.Timeout(35, connect=8),
+        follow_redirects=False,
+        trust_env=False,
     ) as client:
         app.state.travelport = Travelport(client)
         yield
@@ -26,11 +32,11 @@ async def lifespan(app):
 
 app = FastAPI(
     title="Mpepo • Simulation",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
-    description="Données fictives uniquement. Aucun débit ni émission de billet.",
+    description="Simulation et recherche Travelport de préproduction. Aucun débit ni émission de billet.",
 )
-for router in (accounts, flights, bookings, payments, travelport):
+for router in (accounts, flights, bookings, payments, travelport, workbench, holds):
     app.include_router(router, prefix="/v1")
 
 

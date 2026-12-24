@@ -76,4 +76,4 @@ L’image attend Firebase par défaut. Avant toute exposition publique, prévoir
 
 ## Travelport Air v11
 
-[Configurer et tester la recherche en préproduction](TRAVELPORT.md). La nouvelle route POST /v1/flights/travelport/search est indépendante de la réservation simulée.
+[Tester Travelport en préproduction](TRAVELPORT.md). Les parcours de test sont séparés de la réservation et du paiement simulés.

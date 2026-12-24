@@ -1,63 +1,28 @@
-# Recherche Travelport Air v11 en préproduction
+# Travelport Air v11 • préproduction
 
-Cette branche dépend de feature/backend-mpepo. La recherche GDS est en lecture seule. Les autres routes restent des simulations. Aucun PNR, aucune émission, aucun débit. Ne jamais envoyer une offre de préproduction à /v1/bookings. Avant toute réservation réelle, intégrer AirPrice et les références de l’offre côté serveur.
-
-## Test Windows
-
-Depuis la racine du dépôt, sélectionner la branche après avoir sauvegardé le travail local.
+Depuis backend sous Windows, utiliser Python 3.12.
 
 ```powershell
-git fetch origin
-git switch feature/travelport-search
-cd backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe run_travelport.py
+.\.venv\Scripts\python.exe run_travelport.py --smoke
 ```
 
-Depuis un terminal interactif, saisir les cinq valeurs du compte de préproduction ou les injecter comme variables d’environnement par un gestionnaire de secrets. Le lanceur masque la frappe. Arrêter avec Ctrl+C. Ne jamais copier ces valeurs dans Flutter, un ticket, Git, une capture ou le chat.
+Le lanceur demande en saisie masquée TRAVELPORT_CLIENT_ID, TRAVELPORT_CLIENT_SECRET, TRAVELPORT_USERNAME, TRAVELPORT_PASSWORD et TRAVELPORT_PCC (XXXX-1G ou XXXX_1G). Un TRAVELPORT_ACCESS_GROUP injecté dans le processus remplace le PCC. Garder ces valeurs dans un gestionnaire de secrets côté serveur. Désactiver les journaux de requêtes HTTP détaillés, y compris chez le proxy.
 
-| Variable | Valeur |
-|---|---|
-| TRAVELPORT_CLIENT_ID | Identifiant OAuth |
-| TRAVELPORT_CLIENT_SECRET | Secret OAuth |
-| TRAVELPORT_USERNAME | Identité TripServices |
-| TRAVELPORT_PASSWORD | Mot de passe de cette identité |
-| TRAVELPORT_ACCESS_GROUP | Access Group associé au PCC, distinct du code PCC |
+Le test utilise les hôtes auth.pp.travelport.net et api.pp.travelport.net avec vérification TLS. Un adulte en Economy, départ à J+30, retour éventuel à J+37. FIH–NBO simple puis aller-retour et FIH–FBM simple. Chaque session temporaire est supprimée après comparaison du prix. Aucun engagement de réservation. En cas de fermeture incertaine, vérifier la session auprès de Travelport.
 
-Le serveur utilise https://auth.pp.travelport.net/oauth/token et https://api.pp.travelport.net/11/air/catalog/search/catalogproductofferings sans redirection. Vérifier les paramètres du compte avec Travelport si les domaines provisionnés diffèrent. [OAuth](https://support.travelport.com/webhelp/JSONAPIs/Airv11/Content/GeneralProject/Oauth.htm) · [Search](https://support.travelport.com/webhelp/JSONAPIs/Airv11/Content/Air11/Search/APIRef_Search.htm).
+## API
 
-Dans un second terminal PowerShell, effectuer une recherche. Cette étape consomme le quota de préproduction.
+Pour démarrer sur la boucle locale, exécuter la même commande sans --smoke. Consulter http://127.0.0.1:8000/docs. Le mode local représente une seule identité partagée et ne doit jamais être exposé. Utiliser Firebase en environnement partagé. Un seul processus pour les références temporaires en mémoire. Limite de 30 appels Air par minute par processus, suppression toujours permise. Un redémarrage invalide les références.
 
-```powershell
-$trip = @{
-    origin = "FIH"
-    destination = "NBO"
-    departure = (Get-Date).AddDays(30).ToString("yyyy-MM-dd")
-    adults = 1
-    cabin = "Economy"
-}
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/flights/travelport/search -ContentType application/json -Body ($trip | ConvertTo-Json) | ConvertTo-Json -Depth 10
-```
+Toutes les routes suivantes sont relatives à /v1/flights/travelport.
 
-Ajouter inbound au format yyyy-MM-dd pour le retour. Le catalogue actuel limite les aéroports aux huit villes de Mpepo. Le montant total est une chaîne décimale dans la devise reçue. Le serveur demande 25 offres par page et renvoie au plus 50 itinéraires. Les horaires sont locaux aux aéroports. Les billets séparés ne sont pas combinés. Une liste vide indique une liste vide explicite du fournisseur. Une réponse non reconnue ne déclenche aucune simulation de remplacement.
+- POST /search avec origin, destination, departure (AAAA-MM-JJ), inbound facultatif, adults et cabin. Les références offer_id restent valides au maximum cinq minutes.
+- POST /price avec offer_id. Confirmer le total et la devise affichés, surtout si changed vaut true. Le quote_id appartient à l’utilisateur et expire après trois minutes.
+- POST /check avec quote_id si TRAVELPORT_CHECK=1. Consomme le devis, ajoute des voyageurs fictifs et l’offre puis relit le prix et détruit la session. Un écart de tarif renvoie HTTP 409.
+- POST /holds avec un nouveau quote_id pour engager un dossier GDS de test avec des voyageurs fictifs. Réservé au seul UID Firebase défini par TRAVELPORT_OPERATOR_UID, hors émulateurs. Laisser cette variable absente par défaut. GET /holds/{quote_id} relit le dossier actif. DELETE /holds/{quote_id} contrôle le dossier et demande son annulation. Ces trois opérations ont uniquement été testées sur réponses simulées. Vérifier les droits de l’agence et utiliser un environnement isolé avant activation.
+- Un même devis ne doit pas déclencher deux engagements. Si le statut reste commit_pending, cancel_pending ou manual_review, vérifier le dossier chez Travelport avant toute autre action. Le document privé conserve la session pour rapprochement. Ne pas relancer avec un nouveau devis sans contrôle.
 
-## Flutter
-
-Après initialisation du projet mobile selon le README, exécuter dans apps/mobile sur émulateur Android.
-
-```powershell
-flutter run --dart-define=TRAVELPORT_PP=true
-```
-
-Sur téléphone Android relié en USB, utiliser adb reverse tcp:8000 tcp:8000 puis ajouter --dart-define=API_URL=http://127.0.0.1:8000. Cette option ne contient aucun secret. Le mode local est réservé à une machine de test isolée. En mode Firebase, la route requiert un jeton ID utilisateur et le client Flutter doit encore gérer cette connexion.
-
-## Diagnostic
-
-- 401 signifie que la session Mpepo est invalide ou absente en mode Firebase.
-- 422 indique un trajet invalide. 429 indique la limite locale de 30 recherches par minute et par processus.
-- 502 indique un refus du fournisseur ou une réponse inexploitable. Vérifier les droits GDS et le groupe d’accès.
-- 503 indique une configuration manquante ou une limite fournisseur. 504 indique un délai dépassé.
-
-Le cache OAuth est local au processus. Utiliser une seule instance pour cet essai. Ne pas exposer le mode local sur Internet. Les tests automatisés emploient un transport HTTP simulé. Vérifier avec un compte de préproduction les formats retournés et les tarifs avant d’élargir le périmètre.
+Les montants de préproduction ne sont pas commercialisables. Aucun débit ni billet. Les routes /v1/bookings et de paiement restent simulées. Les offres PP ne doivent pas y être transmises.
