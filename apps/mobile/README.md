@@ -2,7 +2,7 @@
 
 [Installation PowerShell](../../README.md) · [Travelport PP](../../backend/TRAVELPORT.md)
 
-Utiliser Flutter stable récent et Dart 3.8 ou supérieur. À partir de ce dossier, lancer les commandes suivantes après le démarrage de FastAPI.
+Utiliser Flutter 3.50 stable ou supérieur. À partir de ce dossier, lancer les commandes suivantes après le démarrage de FastAPI.
 
 ```powershell
 dart bootstrap.dart
