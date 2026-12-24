@@ -32,3 +32,10 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze lib test
       - run: flutter test
+        env:
+          MPEPO_PREVIEWS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpepo-flutter
+          path: apps/mobile/build/previews/*.png
+          if-no-files-found: error

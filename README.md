@@ -46,8 +46,8 @@ Sur simulateur iOS, utiliser macOS et Xcode avec la même URL locale. Le script 
 
 ## Vérification manuelle
 
-Choisir Kinshasa vers Lubumbashi, aller-retour, deux adultes en économie. La première offre doit afficher 580 USD. Confirmer et retrouver la référence DEMO dans Mes voyages. Cette liste reste en mémoire sur le téléphone pendant la session uniquement.
+Choisir Kinshasa vers Lubumbashi, aller-retour, deux adultes en économie. La première offre doit afficher 580 USD. Saisir deux identités fictives, puis simuler le paiement. Retrouver la référence DEMO dans Billets.
 
 ## Backend 0.2
 
-[Guide des 16 opérations et de Firebase](backend/README.md). Les écrans Flutter actuels utilisent uniquement la recherche et la réservation initiale en mode local. Les nouvelles étapes sont accessibles dans Swagger.
+[Guide des 16 opérations et de Firebase](backend/README.md). Voir le [parcours mobile et ses limites](apps/mobile/README.md).
