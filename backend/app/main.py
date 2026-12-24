@@ -15,6 +15,7 @@ from app.features.flights.travelport import Travelport
 from app.features.flights.travelport import router as travelport
 from app.features.flights.workbench import router as workbench
 from app.features.payments.routes import router as payments
+from app.features.payments.travelport import router as cards
 
 
 @asynccontextmanager
@@ -32,11 +33,20 @@ async def lifespan(app):
 
 app = FastAPI(
     title="Mpepo • Simulation",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
-    description="Simulation et recherche Travelport de préproduction. Aucun débit ni émission de billet.",
+    description="Travelport en préproduction. Émission de test réservée aux opérateurs habilités.",
 )
-for router in (accounts, flights, bookings, payments, travelport, workbench, holds):
+for router in (
+    accounts,
+    flights,
+    bookings,
+    payments,
+    travelport,
+    workbench,
+    holds,
+    cards,
+):
     app.include_router(router, prefix="/v1")
 
 

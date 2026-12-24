@@ -1,6 +1,6 @@
 # API Mpepo 0.2
 
-Démonstrateur uniquement. Utiliser des noms et coordonnées fictifs. Les tarifs, horaires, services, paiements et remboursements sont simulés. Aucune transaction externe. Aucun numéro de carte, code PIN ou OTP à transmettre.
+Les routes de démonstration sont séparées des appels externes Travelport PP décrits plus bas. Utiliser des noms et coordonnées fictifs. En mode démo, les tarifs, horaires, services, paiements et remboursements sont simulés. Aucun numéro de carte, code PIN ou OTP à transmettre.
 
 ## Démarrage
 
@@ -76,4 +76,4 @@ L’image attend Firebase par défaut. Avant toute exposition publique, prévoir
 
 ## Travelport Air v11
 
-[Tester Travelport en préproduction](TRAVELPORT.md). Les parcours de test sont séparés de la réservation et du paiement simulés.
+[Tester Travelport en préproduction](TRAVELPORT.md). Le paiement Visa et Mastercard de test est désactivé par défaut. Les parcours de test sont séparés de la réservation et du paiement simulés.
