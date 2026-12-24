@@ -101,9 +101,7 @@ class _ResultsState extends State<Results> {
                 ),
             const Text('Offre de préproduction en consultation uniquement.'),
           ] else ...[
-            title('Aller · ${offer["outbound"]}'),
-            if (offer['returning'] != null)
-              Text('Retour · ${offer["returning"]}'),
+            ...itinerary(trip, offer),
           ],
           title('Total · ${offer["total"]} ${offer["currency"]}'),
           if (!Api.travelport)
@@ -117,7 +115,9 @@ class _ResultsState extends State<Results> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(routeName(trip))),
+    appBar: AppBar(
+      title: Text(trip['legs'] == null ? routeName(trip) : 'Voyage multiville'),
+    ),
     body: FutureBuilder<dynamic>(
       future: request,
       builder: (c, s) {
@@ -147,34 +147,38 @@ class _ResultsState extends State<Results> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(detail(trip)),
+            if (trip['legs'] != null)
+              for (final leg in trip['legs'])
+                Text('${routeName(leg)} · ${dateText(leg["departure"])}'),
             const SizedBox(height: 10),
             Wrap(
               spacing: 6,
               children: [
-                for (final i in [-1, 0, 1])
-                  Builder(
-                    builder: (c) {
-                      final d = DateTime.parse(
-                        trip['departure'],
-                      ).add(Duration(days: i));
-                      final today = DateUtils.dateOnly(DateTime.now());
-                      final valid =
-                          d.isAfter(today) &&
-                          !d.isAfter(today.add(const Duration(days: 364))) &&
-                          (trip['inbound'] == null ||
-                              iso(d).compareTo(trip['inbound']) < 0);
-                      return ChoiceChip(
-                        label: Text('${d.day}/${d.month}'),
-                        selected: i == 0,
-                        onSelected: valid
-                            ? (_) {
-                                trip['departure'] = iso(d);
-                                reload();
-                              }
-                            : null,
-                      );
-                    },
-                  ),
+                if (trip['legs'] == null)
+                  for (final i in [-1, 0, 1])
+                    Builder(
+                      builder: (c) {
+                        final d = DateTime.parse(
+                          trip['departure'],
+                        ).add(Duration(days: i));
+                        final today = DateUtils.dateOnly(DateTime.now());
+                        final valid =
+                            d.isAfter(today) &&
+                            !d.isAfter(today.add(const Duration(days: 364))) &&
+                            (trip['inbound'] == null ||
+                                iso(d).compareTo(trip['inbound']) < 0);
+                        return ChoiceChip(
+                          label: Text('${d.day}/${d.month}'),
+                          selected: i == 0,
+                          onSelected: valid
+                              ? (_) {
+                                  trip['departure'] = iso(d);
+                                  reload();
+                                }
+                              : null,
+                        );
+                      },
+                    ),
               ],
             ),
             Wrap(
@@ -213,7 +217,17 @@ class _ResultsState extends State<Results> {
                   ? 'Préproduction · Prix indicatifs'
                   : 'Simulation · Prix pour tous les passagers',
             ),
-            if (visible.isEmpty) title('Aucun vol pour ces critères.'),
+            if (visible.isEmpty) ...[
+              title('Aucun vol pour ces critères.'),
+              OutlinedButton(
+                onPressed: () {
+                  direct = false;
+                  hours = const RangeValues(0, 24);
+                  reload();
+                },
+                child: const Text('Réinitialiser les filtres'),
+              ),
+            ],
             for (final o in visible)
               Card(
                 child: ListTile(

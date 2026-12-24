@@ -2,16 +2,17 @@ part of '../../main.dart';
 
 class Checkout extends StatefulWidget {
   final Json trip, offer;
-  const Checkout(this.trip, this.offer, {super.key});
+  final Json? resume;
+  const Checkout(this.trip, this.offer, {super.key, this.resume});
   @override
   State<Checkout> createState() => _CheckoutState();
 }
 
 class _CheckoutState extends State<Checkout> {
   final form = GlobalKey<FormState>();
-  final id = const Uuid().v4();
+  late final String id = widget.resume?['id'] ?? const Uuid().v4();
   late final people = List.generate(
-    widget.trip['adults'] as int,
+    countPeople(widget.trip),
     (_) => <String, String>{},
   );
   final seats = <int, String>{};
@@ -19,6 +20,21 @@ class _CheckoutState extends State<Checkout> {
   late Future<dynamic> prices = Api.call('services');
   bool busy = false;
   Json? record;
+  @override
+  void initState() {
+    super.initState();
+    record = widget.resume;
+    if (record != null) extras.addAll((record!['fees'] as Json).keys);
+  }
+
+  String group(int i) {
+    final adults = widget.trip['adults'] as int;
+    final kids = widget.trip['children'] as int? ?? 0;
+    if (i < adults) return 'Adulte ${i + 1}';
+    if (i < adults + kids) return 'Enfant ${i - adults + 1}';
+    return 'Bébé ${i - adults - kids + 1}';
+  }
+
   Future<void> submit(int total) async {
     if (!form.currentState!.validate() || busy) return;
     if (people.any(
@@ -37,7 +53,13 @@ class _CheckoutState extends State<Checkout> {
         'request_id': id,
       });
       final result = await Api.call('bookings/$id/passengers', {
-        'passengers': people,
+        'passengers': [
+          for (int i = 0; i < people.length; i++)
+            {
+              ...people[i],
+              if (Api.offline) ...{'category': group(i), 'seat': seats[i]},
+            },
+        ],
       }, 'PUT');
       if (mounted)
         Navigator.pushReplacement(
@@ -113,7 +135,7 @@ class _CheckoutState extends State<Checkout> {
       final fees = s.data['per_adult_per_booking_usd'] as Json;
       final total = extras.fold<int>(
         widget.offer['total'],
-        (sum, k) => sum + (fees[k] as int) * people.length,
+        (sum, k) => sum + (fees[k] as int) * (widget.trip['adults'] as int),
       );
       return Form(
         key: form,
@@ -123,7 +145,7 @@ class _CheckoutState extends State<Checkout> {
           const Text('Démonstration · utilisez uniquement des noms fictifs.'),
           for (int i = 0; i < people.length; i++)
             panel([
-              title('Adulte ${i + 1}'),
+              title(group(i)),
               for (final field in {
                 'given_name': 'Prénom',
                 'family_name': 'Nom',
@@ -142,10 +164,11 @@ class _CheckoutState extends State<Checkout> {
                     onChanged: (v) => people[i][field.key] = v.trim(),
                   ),
                 ),
-              OutlinedButton(
-                onPressed: () => seat(i),
-                child: Text(seats[i] ?? 'Choisir un siège'),
-              ),
+              if (!group(i).startsWith('Bébé'))
+                OutlinedButton(
+                  onPressed: () => seat(i),
+                  child: Text(seats[i] ?? 'Choisir un siège'),
+                ),
             ]),
           title('Services par adulte'),
           for (final e in {
@@ -167,6 +190,12 @@ class _CheckoutState extends State<Checkout> {
                       }
                     }),
             ),
+          panel([
+            title('Récapitulatif'),
+            ...itinerary(widget.trip, widget.offer),
+            Text('Vols · ${widget.offer["total"]} USD'),
+            Text('Services · ${total - widget.offer["total"]} USD'),
+          ]),
           action('Continuer · $total USD', busy ? null : () => submit(total)),
         ]),
       );
@@ -255,6 +284,12 @@ class _PaymentState extends State<Payment> {
         title(routeName(b['trip'])),
         Text(detail(b['trip'])),
         Text(b['reference']),
+        ...itinerary(b['trip'], b['offer']),
+        const Divider(),
+        for (final p in b['passengers'])
+          Text(
+            '${p["given_name"]} ${p["family_name"]}${p["seat"] == null ? "" : " · " + p["seat"]}',
+          ),
       ]),
       title('Mode de paiement fictif'),
       for (final e in {

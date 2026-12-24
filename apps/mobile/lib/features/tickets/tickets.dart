@@ -71,7 +71,9 @@ class _TicketsState extends State<Tickets> {
             (data['items'] as List).cast<Json>().where((b) {
               final past =
                   ['expired', 'cancelled'].contains(b['status']) ||
-                  (b['trip']['inbound'] ?? b['trip']['departure'])
+                  (b['trip']['inbound'] ??
+                              b['trip']['legs']?.last['departure'] ??
+                              b['trip']['departure'])
                           .toString()
                           .compareTo(iso(DateTime.now())) <
                       0;
@@ -155,14 +157,16 @@ class Ticket extends StatelessWidget {
             pw.Text('Sans valeur de transport - Aucun billet emis'),
             pw.SizedBox(height: 32),
             pw.Text(b['reference']),
-            pw.Text('${b["trip"]["origin"]} - ${b["trip"]["destination"]}'),
-            pw.Text('${b["trip"]["departure"]}  ${b["offer"]["outbound"]}'),
+            for (final leg in b['trip']['legs'] ?? [b['trip']])
+              pw.Text(
+                '${leg["origin"]} - ${leg["destination"]}   ${leg["departure"]}  ${b["offer"]["outbound"]}',
+              ),
             if (b['trip']['inbound'] != null)
               pw.Text(
                 'Retour ${b["trip"]["inbound"]}  ${b["offer"]["returning"]}',
               ),
             pw.Text(
-              'Total ${b["total"]} USD - ${b["trip"]["adults"]} adulte(s)',
+              'Total ${b["total"]} USD - ${countPeople(b["trip"])} passager(s)',
             ),
           ],
         ),
@@ -186,12 +190,12 @@ class Ticket extends StatelessWidget {
             Text('${b["reference"]} · ${statusName(b["status"])}'),
             title(routeName(b['trip'])),
             Text(detail(b['trip'])),
-            Text('Aller · ${b["offer"]["outbound"]}'),
-            if (b['offer']['returning'] != null)
-              Text('Retour · ${b["offer"]["returning"]}'),
+            ...itinerary(b['trip'], b['offer']),
             const Divider(),
             for (final p in b['passengers'])
-              Text('${p["given_name"]} ${p["family_name"]}'),
+              Text(
+                '${p["given_name"]} ${p["family_name"]}${p["seat"] == null ? "" : " · Siège " + p["seat"]}',
+              ),
             title('${b["total"]} USD'),
             if (b['payment']?['status'] == 'refunded_demo')
               const Text('Remboursement simulé'),
@@ -204,9 +208,10 @@ class Ticket extends StatelessWidget {
               refresh();
             }),
           if (b['status'] == 'simulation' && (b['passengers'] as List).isEmpty)
-            const Text(
-              'Dossier incomplet. Annulez-le puis relancez la recherche.',
-            ),
+            action('Compléter le dossier', () async {
+              await go(context, Checkout(b['trip'], b['offer'], resume: b));
+              refresh();
+            }),
           if (b['status'] == 'confirmed_demo')
             action('Partager le justificatif PDF', () async {
               try {

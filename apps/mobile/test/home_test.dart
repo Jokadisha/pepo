@@ -1,3 +1,5 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mpepo/core/api.dart';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
@@ -108,11 +110,56 @@ void main() {
       );
       await tap(t, find.text('1 adulte'));
       if (night) await capture(t, 'passengers');
-      await tap(t, find.byIcon(Icons.add));
+      await tap(t, find.byTooltip('Ajouter · Adultes'));
       await tap(t, find.text('Confirmer'));
       expect(find.text('2 adultes'), findsOneWidget);
       await tap(t, find.text('Multiville'));
       expect(find.text('Trajet 2'), findsOneWidget);
+    });
+  }
+  if (Api.offline) {
+    testWidgets('Recherche, siège, paiement et annulation', (t) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await start(t);
+      await tap(t, find.text('Explorer en mode test'));
+      await tap(t, find.text('Rechercher un vol'));
+      await capture(t, 'results');
+      await tap(t, find.textContaining('08:15').first);
+      await tap(t, find.text('Choisir ce vol'));
+      await t.enterText(find.byType(TextFormField).first, 'Aline');
+      await t.enterText(find.byType(TextFormField).last, 'Demo');
+      await tap(t, find.text('Choisir un siège'));
+      await capture(t, 'seats');
+      await tap(t, find.text('2C'));
+      await t.scrollUntilVisible(
+        find.textContaining('Continuer ·'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tap(t, find.textContaining('Continuer ·'));
+      await tap(t, find.text('M-Pesa'));
+      await capture(t, 'payment');
+      await tap(t, find.text('Simuler le paiement'));
+      await tap(t, find.text('Voir le dossier'));
+      expect(find.textContaining('Siège 2C'), findsOneWidget);
+      await capture(t, 'ticket');
+      await tap(t, find.text('Annuler le voyage'));
+      await tap(t, find.text('Confirmer l’annulation'));
+      expect(find.text('Remboursement simulé'), findsOneWidget);
+      final points = await Api.call('me/rewards');
+      expect(points['points'], 0);
+    });
+    test('Tarif multiville famille simulé', () {
+      final rows = Demo.offers({
+        'legs': [
+          {'origin': 'FIH', 'destination': 'FBM'},
+          {'origin': 'FBM', 'destination': 'NBO'},
+        ],
+        'adults': 1,
+        'children': 1,
+        'infants': 1,
+      });
+      expect(rows.first['total'], 962);
     });
   }
 }

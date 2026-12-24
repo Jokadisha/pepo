@@ -225,7 +225,9 @@ class _WelcomeState extends State<Welcome> {
     title(signup ? 'Créer un compte' : 'Bienvenue à bord'),
     if (!Api.firebase) ...[
       const Text(
-        'Session locale partagée. Utilisez des informations fictives. Aucun paiement ni billet réel.',
+        Api.offline
+            ? 'Démo sur cet appareil. Utilisez des noms fictifs. Aucun débit ni billet réel.'
+            : 'Session locale partagée. Utilisez des informations fictives. Aucun paiement ni billet réel.',
       ),
       const SizedBox(height: 24),
       action('Explorer en mode test', widget.enter),

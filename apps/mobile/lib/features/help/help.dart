@@ -17,8 +17,73 @@ class _HelpState extends State<Help> {
     'Justificatif':
         'Dans Billets, ouvrez un voyage payé et choisissez Partager le justificatif PDF.',
     'Mon compte':
-        'En mode local, utilisez uniquement des informations fictives. Le compte est partagé sur le serveur de démonstration.',
+        'Utilisez des données fictives. La démo autonome conserve les dossiers sur cet appareil. Le serveur local utilise un compte partagé.',
   };
+  static const support = String.fromEnvironment('SUPPORT_EMAIL');
+  Future<void> contact() async {
+    String subject = 'Réservation', message = '';
+    final send = await sheet<bool>(
+      context,
+      'Contacter le support',
+      Column(
+        children: [
+          DropdownButtonFormField<String>(
+            initialValue: subject,
+            items: [
+              for (final topic in [
+                'Réservation',
+                'Paiement',
+                'Annulation',
+                'Compte',
+              ])
+                DropdownMenuItem(value: topic, child: Text(topic)),
+            ],
+            onChanged: (v) => subject = v!,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            maxLines: 4,
+            maxLength: 800,
+            decoration: const InputDecoration(
+              hintText:
+                  'Décrivez votre demande sans mot de passe ni numéro de carte.',
+            ),
+            onChanged: (v) => message = v.trim(),
+          ),
+          action(
+            support.isEmpty ? 'Copier la demande' : 'Préparer l’e-mail',
+            () => Navigator.pop(context, true),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || send != true) return;
+    if (message.isEmpty) {
+      note(context, 'Saisissez votre demande.');
+      return;
+    }
+    if (support.isNotEmpty) {
+      try {
+        if (await launchUrl(
+          Uri(
+            scheme: 'mailto',
+            path: support,
+            query:
+                'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(message)}',
+          ),
+        ))
+          return;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    if (support.isNotEmpty) {
+      note(context, 'Aucune application de messagerie disponible.');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: '$subject\n$message'));
+    if (mounted) note(context, 'Demande copiée, aucun envoi.');
+  }
+
   String query = '';
   final history = <String>[];
   @override
@@ -39,7 +104,16 @@ class _HelpState extends State<Help> {
       ),
       panel([Text(topics[key]!)]),
     ],
+    OutlinedButton.icon(
+      onPressed: contact,
+      icon: const Icon(Icons.mail_outline),
+      label: Text(
+        support.isEmpty ? 'Préparer une demande' : 'Contacter le support',
+      ),
+    ),
     title('Choisir une question'),
+    if (!topics.keys.any((k) => k.toLowerCase().contains(query)))
+      const Text('Aucune rubrique trouvée. Essayez un autre mot.'),
     for (final key in topics.keys.where((k) => k.toLowerCase().contains(query)))
       ListTile(
         title: Text(key),

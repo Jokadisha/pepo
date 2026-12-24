@@ -51,7 +51,7 @@ class SearchForm extends StatefulWidget {
 }
 
 class _SearchFormState extends State<SearchForm> {
-  int mode = 0, adults = 1;
+  int mode = 0, adults = 1, children = 0, infants = 0;
   bool business = false;
   final now = DateUtils.dateOnly(DateTime.now());
   late DateTime back = now.add(const Duration(days: 14));
@@ -72,7 +72,13 @@ class _SearchFormState extends State<SearchForm> {
     legs.add({
       'origin': last['destination'],
       'destination': last['destination'] == 'NBO' ? 'FIH' : 'NBO',
-      'departure': last['departure'],
+      'departure': iso(
+        DateTime.parse(last['departure'])
+                .add(const Duration(days: 1))
+                .isAfter(now.add(const Duration(days: 364)))
+            ? now.add(const Duration(days: 364))
+            : DateTime.parse(last['departure']).add(const Duration(days: 1)),
+      ),
     });
   }
 
@@ -136,45 +142,117 @@ class _SearchFormState extends State<SearchForm> {
   }
 
   Future<void> passengers() async {
-    int count = adults;
-    final n = await sheet<int>(
+    int a = adults, k = children, b = infants;
+    final ok = await sheet<bool>(
       context,
       'Passagers',
       StatefulBuilder(
-        builder: (ctx, update) => Column(
-          children: [
-            Row(
-              children: [
-                const Expanded(child: Text('Adultes')),
-                IconButton(
-                  onPressed: count == 1 ? null : () => update(() => count--),
-                  icon: const Icon(Icons.remove_circle_outline),
+        builder: (ctx, update) {
+          Widget counter(
+            String label,
+            String hint,
+            int value,
+            int min,
+            int max,
+            ValueChanged<int> set,
+          ) => Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label),
+                    Text(hint, style: Theme.of(ctx).textTheme.bodySmall),
+                  ],
                 ),
-                Text('$count'),
-                IconButton.filled(
-                  onPressed: count == 9 ? null : () => update(() => count++),
-                  icon: const Icon(Icons.add),
+              ),
+              IconButton(
+                tooltip: 'Retirer · $label',
+                onPressed: value <= min
+                    ? null
+                    : () => update(() => set(value - 1)),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              Text('$value'),
+              IconButton.filled(
+                tooltip: 'Ajouter · $label',
+                onPressed: value >= max
+                    ? null
+                    : () => update(() => set(value + 1)),
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          );
+          return Column(
+            children: [
+              counter(
+                'Adultes',
+                '12 ans et plus',
+                a,
+                b > 1 ? b : 1,
+                9 - k - b,
+                (v) => a = v,
+              ),
+              if (Api.offline) ...[
+                counter('Enfants', '2 à 11 ans', k, 0, 9 - a - b, (v) => k = v),
+                counter(
+                  'Bébés',
+                  'Sur les genoux',
+                  b,
+                  0,
+                  (9 - a - k).clamp(0, a).toInt(),
+                  (v) => b = v,
                 ),
-              ],
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('Les tarifs enfants et bébés sont indisponibles.'),
-            ),
-            action('Confirmer', () => Navigator.pop(ctx, count)),
-          ],
-        ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text(
+                    'Tarifs fictifs · enfant 75 %, bébé 10 %. Un bébé par adulte.',
+                  ),
+                ),
+              ] else
+                const Text('Cette API accepte uniquement les adultes.'),
+              action('Confirmer', () => Navigator.pop(ctx, true)),
+            ],
+          );
+        },
       ),
     );
-    if (n != null && mounted) setState(() => adults = n);
+    if (ok == true && mounted)
+      setState(() {
+        adults = a;
+        children = k;
+        infants = b;
+      });
   }
 
   Future<void> search(Json leg) async {
+    final multi = mode == 2 && Api.offline;
+    if (multi) {
+      for (int i = 1; i < legs.length; i++) {
+        if (legs[i]['departure'].toString().compareTo(
+              legs[i - 1]['departure'],
+            ) <=
+            0) {
+          note(
+            context,
+            'Choisissez une date ultérieure pour le trajet ${i + 1}.',
+          );
+          return;
+        }
+      }
+    }
     final trip = <String, dynamic>{
       ...leg,
       'adults': adults,
       'cabin': business ? 'Business' : 'Economy',
       'inbound': mode == 1 ? iso(back) : null,
+      if (Api.offline) ...{'children': children, 'infants': infants},
+      if (multi) ...{
+        'legs': [
+          for (final item in legs) {...item},
+        ],
+        'destination': legs.last['destination'],
+      },
     };
     setState(() {
       recent.removeWhere((e) => e.toString() == trip.toString());
@@ -263,7 +341,9 @@ class _SearchFormState extends State<SearchForm> {
           const Padding(
             padding: EdgeInsets.only(top: 12),
             child: Text(
-              'Recherches séparées par trajet. Aucun billet combiné.',
+              Api.offline
+                  ? 'Un seul dossier fictif pour tous les trajets. Un vol par jour.'
+                  : 'Recherches séparées par trajet. Aucun billet combiné.',
             ),
           ),
         for (final leg in legs.take(mode == 2 ? legs.length : 1)) ...[
@@ -303,7 +383,7 @@ class _SearchFormState extends State<SearchForm> {
               if (mode == 1) dateButton(leg, true),
             ],
           ),
-          if (mode == 2)
+          if (mode == 2 && !Api.offline)
             OutlinedButton(
               onPressed: () => search(leg),
               child: Text('Chercher ${routeName(leg)}'),
@@ -344,13 +424,28 @@ class _SearchFormState extends State<SearchForm> {
             TextButton.icon(
               onPressed: passengers,
               icon: const Icon(Icons.person_outline),
-              label: Text('$adults adulte${adults > 1 ? "s" : ""}'),
+              label: Text(
+                children + infants > 0
+                    ? '${adults + children + infants} passagers'
+                    : '$adults adulte${adults > 1 ? "s" : ""}',
+              ),
             ),
           ],
         ),
-        if (mode != 2) action('Rechercher un vol', () => search(legs.first)),
+        if (mode != 2 || Api.offline)
+          action('Rechercher un vol', () => search(legs.first)),
       ]),
-      title('Recherches récentes'),
+      Row(
+        children: [
+          Expanded(child: title('Recherches récentes')),
+          if (recent.isNotEmpty)
+            IconButton(
+              tooltip: 'Effacer',
+              onPressed: () => setState(recent.clear),
+              icon: const Icon(Icons.delete_outline),
+            ),
+        ],
+      ),
       if (recent.isEmpty)
         const Text('Vos trajets apparaîtront ici après une recherche.'),
       for (final t in recent)

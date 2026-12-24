@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -35,9 +36,40 @@ String iso(DateTime d) => d.toIso8601String().split('T').first;
 String dateText(String d) => d.split('-').reversed.join('/');
 String cabinName(Json trip) =>
     trip['cabin'] == 'Business' ? 'Affaires' : 'Économie';
-String routeName(Json trip) => '${trip["origin"]}   →   ${trip["destination"]}';
-String detail(Json trip) =>
-    '${dateText(trip["departure"])}${trip["inbound"] == null ? "" : " – ${dateText(trip["inbound"])}"} · ${trip["adults"]} adulte(s) · ${cabinName(trip)}';
+int countPeople(Json t) =>
+    (t['adults'] ?? 1) + (t['children'] ?? 0) + (t['infants'] ?? 0);
+String routeName(Json trip) {
+  if (trip['legs'] == null)
+    return '${trip["origin"]}   →   ${trip["destination"]}';
+  return (trip['legs'] as List)
+      .map((e) => '${e["origin"]}–${e["destination"]}')
+      .join(' · ');
+}
+
+String detail(Json t) => [
+  dateText(t['departure']) +
+      (t['inbound'] == null ? '' : ' – ${dateText(t["inbound"])}'),
+  '${t["adults"]} adulte(s)',
+  if ((t['children'] ?? 0) > 0) '${t["children"]} enfant(s)',
+  if ((t['infants'] ?? 0) > 0) '${t["infants"]} bébé(s)',
+  cabinName(t),
+].join(' · ');
+List<Widget> itinerary(Json trip, Json offer) => [
+  for (final leg in trip['legs'] ?? [trip])
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.flight_takeoff),
+      title: Text(routeName(leg)),
+      subtitle: Text('${dateText(leg["departure"])} · ${offer["outbound"]}'),
+    ),
+  if (trip['inbound'] != null)
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.flight_land),
+      title: Text('${trip["destination"]} → ${trip["origin"]}'),
+      subtitle: Text('${dateText(trip["inbound"])} · ${offer["returning"]}'),
+    ),
+];
 Future<T?> go<T>(BuildContext c, Widget page) =>
     Navigator.push<T>(c, MaterialPageRoute<T>(builder: (_) => page));
 void note(BuildContext c, String msg) => ScaffoldMessenger.of(c)
