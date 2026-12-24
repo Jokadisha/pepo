@@ -60,11 +60,37 @@ class _SearchFormState extends State<SearchForm> {
   @override
   void initState() {
     super.initState();
+    if (Api.offline) restore();
     legs.add({
       'origin': 'FIH',
       'destination': 'FBM',
       'departure': iso(now.add(const Duration(days: 7))),
     });
+  }
+
+  Future<void> restore() async {
+    try {
+      final stored = await localVault.read(key: localKey('recent'));
+      if (stored == null || !mounted || recent.isNotEmpty) return;
+      final items = (jsonDecode(stored) as List).cast<Json>().where(
+        (row) => row['departure'].toString().compareTo(iso(now)) > 0,
+      );
+      setState(() => recent.addAll(items));
+    } catch (_) {
+      if (mounted) note(context, 'Historique local indisponible.');
+    }
+  }
+
+  Future<void> persist() async {
+    if (!Api.offline) return;
+    try {
+      await localVault.write(
+        key: localKey('recent'),
+        value: jsonEncode(recent),
+      );
+    } catch (_) {
+      if (mounted) note(context, 'Historique non enregistré.');
+    }
   }
 
   void add() {
@@ -98,6 +124,12 @@ class _SearchFormState extends State<SearchForm> {
               ),
               onChanged: (v) => update(() => query = v.toLowerCase().trim()),
             ),
+            if (!cities.entries.any(
+              (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
+            ))
+              const ListTile(
+                title: Text('Aucun aéroport disponible pour ce nom.'),
+              ),
             for (final e in cities.entries.where(
               (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
             ))
@@ -259,6 +291,7 @@ class _SearchFormState extends State<SearchForm> {
       recent.insert(0, trip);
       if (recent.length > 6) recent.removeLast();
     });
+    unawaited(persist());
     await go(context, Results(trip));
   }
 
@@ -441,13 +474,38 @@ class _SearchFormState extends State<SearchForm> {
           if (recent.isNotEmpty)
             IconButton(
               tooltip: 'Effacer',
-              onPressed: () => setState(recent.clear),
+              onPressed: () {
+                setState(recent.clear);
+                unawaited(persist());
+              },
               icon: const Icon(Icons.delete_outline),
             ),
         ],
       ),
-      if (recent.isEmpty)
-        const Text('Vos trajets apparaîtront ici après une recherche.'),
+      if (recent.isEmpty) ...[
+        const Text(
+          'Choisissez une destination pour préparer votre première recherche.',
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final id in [
+              'NBO',
+              'KGL',
+              'JNB',
+              'ABJ',
+            ].where((x) => x != legs.first['origin']))
+              ActionChip(
+                avatar: const Icon(Icons.flight_takeoff, size: 16),
+                label: Text(cities[id]!),
+                onPressed: () => setState(() {
+                  mode = 0;
+                  legs.first['destination'] = id;
+                }),
+              ),
+          ],
+        ),
+      ],
       for (final t in recent)
         Card(
           child: ListTile(

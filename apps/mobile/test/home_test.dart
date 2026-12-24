@@ -50,6 +50,7 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({'seen': seen, 'dark': night});
+    if (Api.offline) FlutterSecureStorage.setMockInitialValues({});
     await t.pumpWidget(
       const RepaintBoundary(key: ValueKey('screen'), child: Mpepo()),
     );
@@ -148,6 +149,17 @@ void main() {
       expect(find.text('Remboursement simulé'), findsOneWidget);
       final points = await Api.call('me/rewards');
       expect(points['points'], 0);
+    });
+    testWidgets('Billets en attente et fidélité', (t) async {
+      await start(t);
+      await tap(t, find.text('Explorer en mode test'));
+      await tap(t, find.text('Billets'));
+      await tap(t, find.text('À payer'));
+      expect(find.textContaining('Aucun dossier'), findsOneWidget);
+      await tap(t, find.text('Profil'));
+      await capture(t, 'profile');
+      await tap(t, find.text('Points Mpepo'));
+      expect(find.text('0 points'), findsOneWidget);
     });
     test('Tarif multiville famille simulé', () {
       final rows = Demo.offers({

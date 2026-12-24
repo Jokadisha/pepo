@@ -96,7 +96,7 @@ class _ResultsState extends State<Results> {
                   contentPadding: EdgeInsets.zero,
                   title: Text('${s["flight"]} · ${routeName(s)}'),
                   subtitle: Text(
-                    '${s["depart"]} → ${s["arrive"]}'.replaceAll('T', ' '),
+                    '${s["depart"]} – ${s["arrive"]}'.replaceAll('T', ' '),
                   ),
                 ),
             const Text('Offre de préproduction en consultation uniquement.'),
@@ -230,25 +230,78 @@ class _ResultsState extends State<Results> {
             ],
             for (final o in visible)
               Card(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(14),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
                   onTap: () => select(o),
-                  title: Text(
-                    '${departure(o)}   →   ${trip["destination"]}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    Api.travelport
-                        ? '${airline(o)} · ${segments(o, "outbound").length - 1} escale(s)'
-                        : o['returning'] == null
-                        ? 'Aller simple'
-                        : 'Retour ${o["returning"]}',
-                  ),
-                  trailing: Text(
-                    '${o["total"]} ${o["currency"]}',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w700,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                trip['origin'],
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            const Expanded(child: Divider()),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 10),
+                              child: Icon(Icons.flight_takeoff, color: purple),
+                            ),
+                            const Expanded(child: Divider()),
+                            Expanded(
+                              child: Text(
+                                trip['destination'],
+                                textAlign: TextAlign.end,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Départ ${departure(o)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              Api.travelport
+                                  ? '${airline(o)} · ${segments(o, "outbound").length == 1 ? "Direct" : "Avec escale"}'
+                                  : trip['legs'] != null
+                                  ? '${trip["legs"].length} trajets'
+                                  : o['returning'] == null
+                                  ? 'Aller simple'
+                                  : 'Retour ${o["returning"]}',
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 22),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${o["total"]} ${o["currency"]}',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const Text('Voir le vol'),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),

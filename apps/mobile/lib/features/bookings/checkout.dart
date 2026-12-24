@@ -81,6 +81,12 @@ class _CheckoutState extends State<Checkout> {
       Column(
         children: [
           const Text('Simulation locale, sans attribution par la compagnie.'),
+          const SizedBox(height: 12),
+          if (seats[i] != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, ''),
+              child: const Text('Libérer mon siège'),
+            ),
           for (int r = 1; r <= 9; r++)
             Row(
               children: [
@@ -94,9 +100,23 @@ class _CheckoutState extends State<Checkout> {
                         child: FilledButton.tonal(
                           style: FilledButton.styleFrom(
                             padding: EdgeInsets.zero,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            side: BorderSide(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.outlineVariant,
+                            ),
+                            foregroundColor: seats[i] == '$r$letter'
+                                ? Colors.black
+                                : Theme.of(context).colorScheme.onSurface,
                             backgroundColor: seats[i] == '$r$letter'
-                                ? Colors.cyan
-                                : null,
+                                ? Colors.cyanAccent
+                                : Theme.of(context).colorScheme.surface,
+                            disabledBackgroundColor: Theme.of(
+                              context,
+                            ).disabledColor,
                           ),
                           onPressed:
                               seats.entries.any(
@@ -113,7 +133,14 @@ class _CheckoutState extends State<Checkout> {
         ],
       ),
     );
-    if (mounted && value != null) setState(() => seats[i] = value);
+    if (mounted && value != null)
+      setState(() {
+        if (value.isEmpty) {
+          seats.remove(i);
+        } else {
+          seats[i] = value;
+        }
+      });
   }
 
   @override

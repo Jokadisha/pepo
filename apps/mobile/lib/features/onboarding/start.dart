@@ -179,6 +179,24 @@ class Welcome extends StatefulWidget {
 class _WelcomeState extends State<Welcome> {
   String email = '', password = '', error = '';
   bool signup = false, busy = false, hidden = true;
+  Future<void> oauth(AuthProvider provider) async {
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      await FirebaseAuth.instance.signInWithProvider(provider);
+      if (mounted) widget.enter();
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => error = 'Connexion interrompue ou fournisseur indisponible.',
+        );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> submit({bool reset = false}) async {
     if (!email.contains('@') || (!reset && password.length < 6)) {
       setState(() => error = 'Vérifiez votre e-mail et votre mot de passe.');
@@ -232,6 +250,17 @@ class _WelcomeState extends State<Welcome> {
       const SizedBox(height: 24),
       action('Explorer en mode test', widget.enter),
     ] else ...[
+      if (const bool.fromEnvironment('GOOGLE_LOGIN'))
+        OutlinedButton(
+          onPressed: busy ? null : () => oauth(GoogleAuthProvider()),
+          child: const Text('Continuer avec Google'),
+        ),
+      if (const bool.fromEnvironment('APPLE_LOGIN'))
+        OutlinedButton(
+          onPressed: busy ? null : () => oauth(AppleAuthProvider()),
+          child: const Text('Continuer avec Apple'),
+        ),
+      const SizedBox(height: 12),
       TextField(
         keyboardType: TextInputType.emailAddress,
         onChanged: (v) => email = v.trim(),

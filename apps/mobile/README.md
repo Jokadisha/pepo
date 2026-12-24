@@ -1,45 +1,39 @@
-# Mpepo mobile · refonte Bookingspace
+# Mpepo mobile
 
-[Installation PowerShell](../../README.md) · [Travelport PP](../../backend/TRAVELPORT.md)
+## Essayer la démonstration autonome
 
-Utiliser Flutter 3.50 stable ou supérieur. À partir de ce dossier, lancer les commandes suivantes après le démarrage de FastAPI.
+Sur Android ARM64, installer l’APK de test issu du job apk. Aucun service externe n’est nécessaire. Utiliser uniquement des identités et photos fictives. Les montants, les sièges, les points, les codes d’invitation et les reçus sont simulés. Aucun débit ni billet de transport.
+
+Dans apps/mobile, avec Flutter 3.50 stable et un appareil Android disponible, exécuter dans PowerShell
 
 ```powershell
 dart bootstrap.dart
 flutter pub get
 flutter analyze lib test
 flutter test
-flutter run
+flutter test --dart-define=MPEPO_OFFLINE=true
+flutter run --dart-define=MPEPO_OFFLINE=true
 ```
 
-Avec un téléphone Android en USB, utiliser la redirection ADB et ces paramètres de lancement.
+Le lancement initial crée les dossiers natifs manquants. Le script configure les autorisations de caméra et de galerie iOS, la permission Internet Android et le pictogramme Android. Le thème clair est activé au départ. Profil permet d’activer le thème sombre.
 
-```powershell
-adb reverse tcp:8000 tcp:8000
-flutter run --dart-define=API_URL=http://127.0.0.1:8000
-```
+## Parcours de recette
 
-Le mode local utilise un compte partagé. Ne saisir que des données fictives. Le thème clair est activé au départ. Dans Profil, activer Mode sombre pour retrouver le fond #0A0D14 du kit. Les trois photographies de découverte proviennent des SVG On Boarding 5, 6 et 4 du kit fourni. Vérifier les droits de diffusion avant une publication commerciale.
+1. Passer les photos de présentation puis ouvrir la démo. Pour Kinshasa vers Lubumbashi, le premier vol coûte 145 USD par adulte en économie.
+2. Essayer le trajet inverse, puis le mode multiville. La démo accepte de deux à cinq vols à des dates croissantes. Les offres fictives regroupent tous les tronçons sur le même créneau horaire. Un enfant coûte 75 % du tarif adulte et un bébé 10 %. Le total est arrondi au dollar. Neuf voyageurs au maximum avec un bébé par adulte.
+3. Choisir un vol, renseigner des noms fictifs et un siège par voyageur hors nourrissons. Le siège est une préférence identique pour tout le trajet. Les extras sont facturés par adulte.
+4. Choisir Payer plus tard et reprendre le dossier dans Billets, À payer, dans les quinze minutes. Simuler le paiement, exporter le PDF et vérifier les points. Annuler pour vérifier le remboursement simulé et le retrait des points.
+5. Fermer puis rouvrir pour vérifier les dossiers. Profil permet de réinitialiser les données autonomes. Les documents fictifs sont stockés localement via flutter_secure_storage. Ils ne sont pas transmis à l’API. Le sélecteur de photos peut laisser des copies temporaires. Supprimer également les originaux et les caches si nécessaire.
+6. Dans Aide, choisir une question ou préparer une demande. SUPPORT_EMAIL permet de configurer le destinataire de l’application de messagerie. L’utilisateur confirme lui-même l’envoi. Sans destinataire, le texte est copié.
 
-## Parcours et écarts avec les 43 états SVG
+## Modes connectés
 
-| Famille | Adaptation |
-|---|---|
-| Démarrage et découverte | Logo Mpepo, trois pages photographiques, accès de démonstration ou connexion Firebase par e-mail. Pas de connexion sociale ni biométrique. |
-| Accueil | Aller simple, aller-retour, sélection et permutation des villes, calendrier, classe, adultes et recherches récentes en session. Multiville propose des recherches séparées. |
-| Résultats | Dates voisines, classe, horaire, tri par départ ou prix à devise unique. Préproduction avec escales et compagnie. Pas de filtre bagage ou CO₂ sans données fiables. |
-| Dossier | Un nom et un prénom fictifs par adulte, grille des sièges indicative non transmise, extras facturés par le serveur. |
-| Paiement | 15 minutes, M-Pesa, Orange Money, Airtel Money et carte simulés. Aucun moyen de paiement réel collecté. |
-| Billets | À venir, à payer, passés, reprise, détail, annulation et export PDF de démonstration sans code d’embarquement. |
-| Profil | Préférences, points simulés, invitation copiée sans prime. Galerie et caméra en aperçu local, sans OCR ni synchronisation. |
-| Assistance | Réponses locales par rubrique, sans transfert vers un conseiller. |
+[Installation du serveur](../../README.md) · [Travelport PP](../../backend/TRAVELPORT.md)
 
-## Options indépendantes
+Sans MPEPO_OFFLINE, le frontend utilise FastAPI. Sur Android USB, exécuter adb reverse tcp:8000 tcp:8000 puis flutter run --dart-define=API_URL=http://127.0.0.1:8000. Le serveur local partage un compte. Les méthodes de recherche actuelles acceptent uniquement les adultes. En multiville, les recherches sont séparées. La préférence de siège reste sur l’écran de saisie. L’historique des dossiers, le paiement simulé, les notifications et les points dépendent du serveur.
 
-- TRAVELPORT_PP=true choisit la recherche de préproduction, sans passage à la caisse. Le serveur conserve les identifiants.
-- FIREBASE_AUTH=true requiert une application Firebase native configurée sur chaque plateforme, le fournisseur e-mail activé, une API HTTPS avec MPEPO_STORE=firebase et le même projet. Utiliser FlutterFire pour configurer le projet natif après bootstrap. Aucun secret de service dans Flutter.
-- La génération native initiale ajoute les permissions iOS pour les photos et la caméra. Configurer les signatures et les versions de plateforme avant distribution.
+TRAVELPORT_PP=true sélectionne la consultation GDS sans commande. FIREBASE_AUTH=true active la connexion Firebase et exige une API HTTPS, un projet natif configuré avec FlutterFire et le même projet Firebase côté serveur. GOOGLE_LOGIN=true et APPLE_LOGIN=true affichent les boutons associés si la configuration native et les fournisseurs Firebase sont prêts. Ne placer aucun secret fournisseur dans Flutter. Ces modes connectés désactivent le moteur autonome.
 
-## Contrôle visuel
+## Livraison
 
-Sous PowerShell, définir $env:MPEPO_PREVIEWS="1" puis lancer flutter test. Les tests écrivent les rendus Flutter clair et sombre dans build/previews. Le workflow GitHub Actions les collecte sous mpepo-flutter. Les polices de test peuvent différer de celles d’un appareil.
+Le workflow GitHub Actions produit les images des tests Flutter et un APK debug pour les essais. Le mode production nécessite une signature de diffusion, une validation sur appareils physiques et les intégrations réelles de billetterie et paiement. Les trois photos proviennent des écrans On Boarding 5, 6 et 4 du kit fourni. Vérifier les droits de diffusion commerciale.

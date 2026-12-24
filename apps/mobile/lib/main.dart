@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
@@ -40,7 +42,7 @@ int countPeople(Json t) =>
     (t['adults'] ?? 1) + (t['children'] ?? 0) + (t['infants'] ?? 0);
 String routeName(Json trip) {
   if (trip['legs'] == null)
-    return '${trip["origin"]}   →   ${trip["destination"]}';
+    return '${trip["origin"]}   –   ${trip["destination"]}';
   return (trip['legs'] as List)
       .map((e) => '${e["origin"]}–${e["destination"]}')
       .join(' · ');
@@ -49,9 +51,11 @@ String routeName(Json trip) {
 String detail(Json t) => [
   dateText(t['departure']) +
       (t['inbound'] == null ? '' : ' – ${dateText(t["inbound"])}'),
-  '${t["adults"]} adulte(s)',
-  if ((t['children'] ?? 0) > 0) '${t["children"]} enfant(s)',
-  if ((t['infants'] ?? 0) > 0) '${t["infants"]} bébé(s)',
+  '${t["adults"]} adulte${t["adults"] > 1 ? "s" : ""}',
+  if ((t['children'] ?? 0) > 0)
+    '${t["children"]} enfant${t["children"] > 1 ? "s" : ""}',
+  if ((t['infants'] ?? 0) > 0)
+    '${t["infants"]} bébé${t["infants"] > 1 ? "s" : ""}',
   cabinName(t),
 ].join(' · ');
 List<Widget> itinerary(Json trip, Json offer) => [
@@ -66,7 +70,7 @@ List<Widget> itinerary(Json trip, Json offer) => [
     ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.flight_land),
-      title: Text('${trip["destination"]} → ${trip["origin"]}'),
+      title: Text('${trip["destination"]} – ${trip["origin"]}'),
       subtitle: Text('${dateText(trip["inbound"])} · ${offer["returning"]}'),
     ),
 ];

@@ -68,6 +68,24 @@ void main() {
         );
       }
     }
+    final icon = File('android/app/src/main/res/drawable/mpepo_mark.xml');
+    if (!icon.existsSync()) {
+      icon.createSync(recursive: true);
+      icon.writeAsStringSync(
+        '''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+        <path android:fillColor="#8000F5" android:pathData="M0,0H108V108H0Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M22,34L88,22L65,86L51,59L74,34L43,54Z"/>
+      </vector>''',
+      );
+    }
+    if (mainManifest.existsSync()) {
+      mainManifest.writeAsStringSync(
+        mainManifest
+            .readAsStringSync()
+            .replaceFirst('@mipmap/ic_launcher', '@drawable/mpepo_mark')
+            .replaceFirst('android:label="mpepo"', 'android:label="Mpepo"'),
+      );
+    }
     final manifest = File('android/app/src/debug/AndroidManifest.xml');
     if (manifest.existsSync()) {
       final xml = manifest.readAsStringSync();
