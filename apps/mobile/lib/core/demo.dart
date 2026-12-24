@@ -15,7 +15,7 @@ class Demo {
     'ADD': 260,
     'ABJ': 320,
   };
-  static Future<void> queue = Future.value();
+  static Future<void>? queue;
   static int get now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
   static List<Json> offers(Json trip) {
     final legs = (trip['legs'] as List?)?.cast<Json>() ?? [trip];
@@ -51,8 +51,14 @@ class Demo {
     if (path == 'flights/search') return Future.value(offers(data!));
     if (path == 'services')
       return Future.value({'per_adult_per_booking_usd': fees});
-    final task = queue.then((_) => run(path, data, method));
-    queue = task.then<void>((_) {}, onError: (Object _) {});
+    final task = (queue ?? Future<void>.value()).then(
+      (_) => run(path, data, method),
+    );
+    final tail = task.then<void>((_) {}, onError: (Object _) {});
+    queue = tail;
+    tail.then((_) {
+      if (identical(queue, tail)) queue = null;
+    });
     return task;
   }
 
