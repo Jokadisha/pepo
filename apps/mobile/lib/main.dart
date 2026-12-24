@@ -109,6 +109,7 @@ class Mpepo extends StatelessWidget {
     );
     final bg = night ? const Color(0xff0a0d14) : const Color(0xfff7f7fc);
     return ThemeData(
+      fontFamily: 'Roboto',
       colorScheme: scheme.copyWith(
         primary: night ? const Color(0xffca9aff) : purple,
       ),

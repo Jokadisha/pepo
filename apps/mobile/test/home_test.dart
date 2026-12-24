@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -7,6 +8,36 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mpepo/main.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    if (!Platform.environment.containsKey('MPEPO_PREVIEWS')) return;
+    final root =
+        Platform.environment['FLUTTER_ROOT'] ??
+        File(
+          Platform.resolvedExecutable,
+        ).parent.parent.parent.parent.parent.path;
+    final dir = Directory('$root/bin/cache/artifacts/material_fonts');
+    final loader = FontLoader('Roboto');
+    for (final font in [
+      'Roboto-Regular.ttf',
+      'Roboto-Medium.ttf',
+      'Roboto-Bold.ttf',
+    ]) {
+      final file = File('${dir.path}/$font');
+      if (file.existsSync())
+        loader.addFont(
+          file.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+        );
+    }
+    await loader.load();
+    final icons = FontLoader('MaterialIcons');
+    icons.addFont(
+      File(
+        '${dir.path}/MaterialIcons-Regular.otf',
+      ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+    );
+    await icons.load();
+  });
   Future<void> start(
     WidgetTester t, {
     bool seen = true,
@@ -49,7 +80,15 @@ void main() {
 
   testWidgets('Découverte puis assistance locale', (t) async {
     await start(t, seen: false);
-    await tap(t, find.text('Passer'));
+    for (int i = 0; i < 3; i++) {
+      final ctx = t.element(find.byType(Start));
+      await t.runAsync(() async {
+        await precacheImage(AssetImage('assets/${38 + i}.jpg'), ctx);
+      });
+      await t.pumpAndSettle();
+      await capture(t, 'intro$i');
+      await tap(t, find.text(i == 2 ? 'Commencer' : 'Suivant'));
+    }
     await tap(t, find.text('Explorer en mode test'));
     await tap(t, find.text('Aide'));
     await tap(t, find.text('Paiement en attente'));
@@ -68,6 +107,7 @@ void main() {
         lessThan(t.getCenter(find.text('FIH')).dx),
       );
       await tap(t, find.text('1 adulte'));
+      if (night) await capture(t, 'passengers');
       await tap(t, find.byIcon(Icons.add));
       await tap(t, find.text('Confirmer'));
       expect(find.text('2 adultes'), findsOneWidget);
