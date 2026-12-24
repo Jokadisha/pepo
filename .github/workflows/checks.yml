@@ -32,3 +32,40 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze lib test
       - run: flutter test
+        env:
+          MPEPO_PREVIEWS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpepo-flutter
+          path: apps/mobile/build/previews/*.png
+          if-no-files-found: error
+      - run: flutter test --dart-define=MPEPO_OFFLINE=true
+        env:
+          MPEPO_PREVIEWS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parcours-mobile
+          path: apps/mobile/build/previews/*.png
+          if-no-files-found: error
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: dart bootstrap.dart
+      - run: flutter pub get
+      - run: flutter build apk --debug --target-platform android-arm64 --dart-define=MPEPO_OFFLINE=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpepo-android-demo
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
