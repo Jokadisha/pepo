@@ -20,3 +20,48 @@ def test_mobile_scope():
         assert client.post(PREFIX+"/search",json={"q":"x"*9000}).status_code==413
         store().change(namespace("mpepo-private-pp"),"q",lambda _:{"id":"q","session":"hidden","attempt":"hidden"})
         assert client.get(PREFIX+"/holds").json()==[{"id":"q"}]
+
+
+def test_pnr_flow(monkeypatch):
+    from decimal import Decimal
+    from app.features.flights.holds import BOOK
+    from app.features.flights.workbench import SESSION
+
+    token = "a" * 32
+    calls = []
+    ident = {"Identifier": {"value": "wb"}}
+    offer = {"Price": {"CurrencyCode": {"value": "USD"}, "TotalPrice": 270}}
+    receipt = {"Locator": {"source": "1G", "value": "PP1234"}}
+
+    def upstream(url, body, method="POST"):
+        calls.append((method, url))
+        if url == SESSION:
+            return {"ReservationResponse": {"Reservation": ident}}
+        if url.endswith("/travelers"):
+            assert body["Traveler"]["PersonName"]["Surname"] == "MPEPOTEST"
+            return {"TravelerResponse": {"Traveler": ident}}
+        if url.endswith("/buildfromcatalogproductofferings"):
+            return {"OfferListResponse": {"OfferID": [{**ident, **offer}]}}
+        if url.endswith("/receipts"):
+            return {"ReceiptListResponse": {"ReceiptID": [{"Cancellation": receipt}]}}
+        return {"ReservationResponse": {"Reservation": {
+            "Traveler": [{}], "Offer": [offer], "Receipt": [{"Confirmation": receipt}]
+        }}}
+
+    api = create(token)
+    with TestClient(api, headers={"Authorization": "Bearer " + token}) as client:
+        provider = api.state.travelport
+        monkeypatch.setattr(provider, "request", upstream)
+        original = {"currency": "USD", "total": "260", "outbound": [{"flight":"XX1"}], "inbound":[]}
+        key = provider.remember("mpepo-private-pp", "offer", (("catalog", [("o", "p")]), original, 1))
+        price = client.post(PREFIX + "/price", json={"offer_id":key}).json()
+        assert price["changed"] and Decimal(price["total"]) == 270
+        assert ("POST", BOOK+"wb") not in calls
+        path = PREFIX + "/holds"
+        for _ in range(2):
+            result = client.post(path, json={"quote_id":price["quote_id"]}).json()
+            assert result["locator"] == "PP1234" and result["status"] == "held"
+        assert calls.count(("POST", BOOK+"wb")) == 1
+        assert client.get(path).json()[0]["outbound"] == original["outbound"]
+        assert client.get(path + "/" + price["quote_id"]).json()["locator"] == "PP1234"
+        assert client.delete(path + "/" + price["quote_id"]).json()["status"] == "cancelled"
