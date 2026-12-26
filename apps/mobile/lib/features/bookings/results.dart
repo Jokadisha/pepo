@@ -99,17 +99,27 @@ class _ResultsState extends State<Results> {
                     '${s["depart"]} – ${s["arrive"]}'.replaceAll('T', ' '),
                   ),
                 ),
-            const Text('Offre de préproduction en consultation uniquement.'),
+            if (Api.autonomous && offer['offer_id'] != null)
+              const Text('Voyageurs fictifs uniquement · Aucun billet émis')
+            else
+              const Text('Offre de préproduction en consultation uniquement.'),
           ] else ...[
             ...itinerary(trip, offer),
           ],
           title('Total · ${offer["total"]} ${offer["currency"]}'),
+          if (Api.autonomous && offer['offer_id'] != null)
+            action('Vérifier le prix', () => Navigator.pop(context, true)),
           if (!Api.travelport)
             action('Choisir ce vol', () => Navigator.pop(context, true)),
         ],
       ),
     ).then((ok) {
-      if (mounted && ok == true) go(context, Checkout(trip, offer));
+      if (!mounted || ok != true) return;
+      if (Api.autonomous) {
+        go(context, PpReview(trip, offer));
+      } else {
+        go(context, Checkout(trip, offer));
+      }
     });
   }
 

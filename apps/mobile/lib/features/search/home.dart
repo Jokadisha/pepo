@@ -340,7 +340,7 @@ class _SearchFormState extends State<SearchForm> {
           ),
           const Spacer(),
           Text(Api.travelport ? 'TEST PP' : 'DÉMO'),
-          IconButton.outlined(
+          if (!Api.autonomous) IconButton.outlined(
             tooltip: 'Notifications',
             onPressed: () => go(context, const Inbox()),
             icon: const Icon(Icons.notifications_outlined),

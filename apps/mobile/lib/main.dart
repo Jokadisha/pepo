@@ -16,6 +16,7 @@ import 'core/api.dart';
 part 'features/onboarding/start.dart';
 part 'features/search/home.dart';
 part 'features/bookings/results.dart';
+part 'features/bookings/pp.dart';
 part 'features/bookings/checkout.dart';
 part 'features/tickets/tickets.dart';
 part 'features/account/profile.dart';
@@ -181,7 +182,7 @@ class Mpepo extends StatelessWidget {
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: const Start(),
+      home: Api.autonomous ? const PrivateHome() : const Start(),
     ),
   );
 }

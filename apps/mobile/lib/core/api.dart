@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:http/io_client.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -8,9 +10,13 @@ part 'demo.dart';
 typedef Json = Map<String, dynamic>;
 
 class Api {
+  static const autonomous = bool.fromEnvironment('MPEPO_PRIVATE');
+  static const ca = String.fromEnvironment('MPEPO_CA');
+  static const vault = FlutterSecureStorage();
+  static const key = 'mpepo.private.operator.v1';
   static const offline =
       bool.fromEnvironment("MPEPO_OFFLINE") && !travelport && !firebase;
-  static const travelport = bool.fromEnvironment('TRAVELPORT_PP');
+  static const travelport = autonomous || bool.fromEnvironment('TRAVELPORT_PP');
   static const firebase = bool.fromEnvironment('FIREBASE_AUTH');
   static const base = String.fromEnvironment(
     'API_URL',
@@ -23,7 +29,14 @@ class Api {
     if (firebase && uri.scheme != 'https') throw StateError('HTTPS requis');
     final request = http.Request(method ?? (data == null ? 'GET' : 'POST'), uri)
       ..followRedirects = false;
-    if (firebase) {
+    if (autonomous) {
+      if (uri.scheme != 'https' || ca.isEmpty || uri.port != 18443 || firebase) {
+        throw StateError('Configuration HTTPS invalide');
+      }
+      final token = await vault.read(key: key);
+      if (token == null) throw ApiError(401);
+      request.headers['Authorization'] = 'Bearer $token';
+    } else if (firebase) {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken();
       if (token == null) throw StateError('Session expirée');
       request.headers['Authorization'] = 'Bearer $token';
@@ -31,6 +44,20 @@ class Api {
     if (data != null) {
       request.headers['Content-Type'] = 'application/json';
       request.bodyBytes = utf8.encode(jsonEncode(data));
+    }
+    if (autonomous) {
+      final tls = SecurityContext(withTrustedRoots: false)
+        ..setTrustedCertificatesBytes(base64Decode(ca));
+      final client = IOClient(HttpClient(context: tls)
+        ..connectionTimeout = const Duration(seconds: 12));
+      try {
+        final response = await client.send(request).then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 100));
+        if (response.statusCode != 200) throw ApiError(response.statusCode);
+        return jsonDecode(utf8.decode(response.bodyBytes));
+      } finally {
+        client.close();
+      }
     }
     final response = await request
         .send()
