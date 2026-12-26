@@ -56,9 +56,20 @@ for i in {1..30}; do
   if curl -fs --unix-socket "$base/run/api.sock" http://localhost/health; then
     echo
     date_pp=$(date -u -d '+30 days' +%F)
-    curl -fsS --max-time 85 --unix-socket "$base/run/api.sock" -H 'Content-Type: application/json' \
+    curl -sS --max-time 85 --unix-socket "$base/run/api.sock" -H 'Content-Type: application/json' \
       -d "{\"origin\":\"FIH\",\"destination\":\"FBM\",\"departure\":\"$date_pp\",\"adults\":1,\"cabin\":\"Economy\"}" \
-      http://localhost/v1/flights/travelport/search | python3 -c 'import json,sys; rows=json.load(sys.stdin); assert isinstance(rows,list) and all(r["source"]=="travelport_pp" for r in rows); print("Travelport PP FIH-FBM :",len(rows),"résultat(s)")'
+      http://localhost/v1/flights/travelport/search | python3 -c '
+import json,sys
+try:
+    rows=json.load(sys.stdin)
+except ValueError:
+    sys.exit("Recherche sans réponse JSON. Vérifier la connexion au service Mpepo.")
+if isinstance(rows,dict):
+    detail=rows.get("detail")
+    sys.exit("API active, recherche échouée : "+(detail if isinstance(detail,str) else "requête invalide"))
+if not isinstance(rows,list) or not all(isinstance(r,dict) and r.get("source")=="travelport_pp" for r in rows):
+    sys.exit("Format de réponse inattendu")
+print("Travelport PP FIH-FBM :",len(rows),"résultat(s)")'
     exit 0
   fi
   sleep 1
