@@ -19,13 +19,13 @@ class _StartState extends State<Start> {
     try {
       if (Api.firebase && Firebase.apps.isEmpty) await Firebase.initializeApp();
       final prefs = await SharedPreferences.getInstance();
-      dark.value = prefs.getBool('dark') ?? false;
-      await Future<void>.delayed(const Duration(milliseconds: 850));
+      dark.value = false;
+      await Future<void>.delayed(const Duration(milliseconds: 1350));
       if (mounted)
         setState(
           () => step = Api.firebase && FirebaseAuth.instance.currentUser != null
               ? 4
-              : prefs.getBool('seen') == true
+              : prefs.getBool('onboarding.travelport.v1') == true
               ? 3
               : 0,
         );
@@ -35,12 +35,12 @@ class _StartState extends State<Start> {
   }
 
   void enter() {
-    if (step < 3) {
+    if (step < 3 && !(Api.autonomous && step == 2)) {
       setState(() => step = step + 1);
       return;
     }
-    SharedPreferences.getInstance().then((p) => p.setBool('seen', true));
-    setState(() => step = 4);
+    SharedPreferences.getInstance().then((p) => p.setBool('onboarding.travelport.v1', true));
+    setState(() => step = Api.autonomous ? 3 : 4);
   }
 
   @override
@@ -54,20 +54,22 @@ class _StartState extends State<Start> {
         }),
       ]);
     if (step == 4) return const Home();
+    if (step == 3 && Api.autonomous) return const PrivateHome();
     if (step == 3) return Welcome(enter);
     if (step < 0)
       return const Scaffold(
+        backgroundColor: purple,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.send_rounded, size: 78, color: purple),
+              Icon(Icons.flight_takeoff_rounded, size: 78, color: Colors.white),
               Text(
                 'Mpepo',
-                style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 40, color: Colors.white, fontWeight: FontWeight.bold),
               ),
               SizedBox(height: 42),
-              CircularProgressIndicator(),
+              SizedBox.square(dimension: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
             ],
           ),
         ),
@@ -104,7 +106,12 @@ class _StartState extends State<Start> {
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: FilledButton.tonal(
-                        onPressed: () => setState(() => step = 3),
+                        onPressed: () {
+                          if (Api.autonomous) {
+                            SharedPreferences.getInstance().then((p) => p.setBool('onboarding.travelport.v1', true));
+                          }
+                          setState(() => step = 3);
+                        },
                         child: const Text('Passer'),
                       ),
                     ),
@@ -133,9 +140,9 @@ class _StartState extends State<Start> {
                     const SizedBox(height: 12),
                     Text(
                       [
-                        'De Kinshasa à Nairobi, explorez les villes desservies.',
+                        'Recherchez par ville ou par code aéroport.',
                         'Comparez les horaires et les prix pour tous les voyageurs.',
-                        'Retrouvez vos dossiers et suivez vos paiements simulés.',
+                        'Retrouvez vos réservations et suivez leur statut.',
                       ][step],
                       textAlign: TextAlign.center,
                     ),
@@ -242,13 +249,7 @@ class _WelcomeState extends State<Welcome> {
     const Icon(Icons.travel_explore, size: 100, color: purple),
     title(signup ? 'Créer un compte' : 'Bienvenue à bord'),
     if (!Api.firebase) ...[
-      const Text(
-        Api.offline
-            ? 'Démo sur cet appareil. Utilisez des noms fictifs. Aucun débit ni billet réel.'
-            : 'Session locale partagée. Utilisez des informations fictives. Aucun paiement ni billet réel.',
-      ),
-      const SizedBox(height: 24),
-      action('Explorer en mode test', widget.enter),
+      action('Continuer', widget.enter),
     ] else ...[
       if (const bool.fromEnvironment('GOOGLE_LOGIN'))
         OutlinedButton(

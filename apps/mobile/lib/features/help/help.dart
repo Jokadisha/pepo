@@ -8,16 +8,11 @@ class Help extends StatefulWidget {
 
 class _HelpState extends State<Help> {
   static const topics = {
-    'Rechercher un vol':
-        'Choisissez deux villes, la date et la classe dans Accueil. Les offres TEST PP sont consultables uniquement.',
-    'Paiement en attente':
-        'Ouvrez Billets puis À payer. Vous avez 15 minutes après la création du dossier pour simuler le paiement.',
-    'Annulation et remboursement':
-        'Ouvrez le dossier depuis Billets et confirmez son annulation. Le remboursement est fictif.',
-    'Justificatif':
-        'Dans Billets, ouvrez un voyage payé et choisissez Partager le justificatif PDF.',
-    'Mon compte':
-        'Utilisez des données fictives. La démo autonome conserve les dossiers sur cet appareil. Le serveur local utilise un compte partagé.',
+    'Rechercher un vol': 'Choisissez vos aéroports, les dates et la classe. Touchez le nombre d’adultes pour le modifier avant la recherche.',
+    'Ajouter des passagers': 'Sélectionnez un vol puis renseignez chaque voyageur. Pour modifier le nombre de voyageurs, relancez la recherche.',
+    'Réservation et PNR': 'Après confirmation, ouvrez Billets pour retrouver le dossier. En préproduction, aucun billet utilisable ni paiement.',
+    'Annulation': 'Ouvrez le dossier dans Billets puis confirmez son annulation. En cas de doute, actualisez le dossier avant toute nouvelle demande.',
+    'Notifications': 'La cloche présente les événements de réservation enregistrés par le serveur.',
   };
   static const support = String.fromEnvironment('SUPPORT_EMAIL');
   Future<void> contact() async {

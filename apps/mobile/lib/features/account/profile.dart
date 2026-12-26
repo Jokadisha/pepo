@@ -1,236 +1,108 @@
 part of '../../main.dart';
 
-class Profile extends StatelessWidget {
+class Profile extends StatefulWidget {
   const Profile({super.key});
-  Future<void> edit(
-    BuildContext context,
-    Json profile,
-    VoidCallback refresh,
-  ) async {
-    String name = profile['display_name'] ?? '', phone = profile['phone'] ?? '';
-    final ok = await sheet<bool>(
-      context,
-      'Informations du profil',
-      Column(
-        children: [
-          TextFormField(
-            initialValue: name,
-            decoration: const InputDecoration(labelText: 'Nom affiché'),
-            onChanged: (v) => name = v.trim(),
-            maxLength: 80,
-          ),
-          TextFormField(
-            initialValue: phone,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Téléphone facultatif (+243…)',
-            ),
-            onChanged: (v) => phone = v.trim(),
-          ),
-          const SizedBox(height: 16),
-          action('Enregistrer', () => Navigator.pop(context, true)),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    if (name.isEmpty ||
-        phone.isNotEmpty && !RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
-      note(
-        context,
-        'Indiquez un nom et, si besoin, un téléphone au format +243…',
-      );
-      return;
-    }
-    try {
-      await Api.call('me', {
-        ...profile,
-        'display_name': name,
-        'phone': phone.isEmpty ? null : phone,
-      }, 'PUT');
-      refresh();
-    } catch (e) {
-      if (context.mounted) note(context, errorText(e));
-    }
+  @override
+  State<Profile> createState() => _ProfileState();
+}
+
+class _ProfileState extends State<Profile> {
+  final name = TextEditingController();
+  final email = TextEditingController();
+  bool ready = false;
+  @override
+  void initState() {
+    super.initState();
+    load();
   }
 
-  Future<void> invite(BuildContext context) async {
-    final codeKey = localKey('invitation');
+  Future<void> load() async {
     try {
-      final code =
-          await localVault.read(key: codeKey) ??
-          'MP-${const Uuid().v4().substring(0, 8).toUpperCase()}';
-      await localVault.write(key: codeKey, value: code);
-      if (!context.mounted) return;
-      await sheet<void>(
-        context,
-        'Inviter un proche',
-        Column(
-          children: [
-            const Icon(Icons.card_giftcard, size: 64, color: purple),
-            title(code),
-            const Text(
-              'Code de démonstration sur cet appareil. Aucun crédit de parrainage réel.',
-            ),
-            action('Copier mon invitation', () async {
-              await Clipboard.setData(
-                ClipboardData(
-                  text: 'Découvre Mpepo avec mon code de démonstration $code.',
-                ),
-              );
-              if (context.mounted) Navigator.pop(context);
-            }),
-          ],
-        ),
-      );
+      final value = await localVault.read(key: localKey('profile'));
+      if (!mounted) return;
+      if (value != null) {
+        final data = jsonDecode(value);
+        name.text = data['name'];
+        email.text = data['email'];
+      }
+      setState(() => ready = true);
     } catch (_) {
-      if (context.mounted) note(context, 'Invitation indisponible.');
+      if (mounted) note(context, 'Profil local indisponible.');
     }
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      title('Mon profil'),
-      SizedBox(
-        height: 120,
-        child: Remote('me', (data, refresh) {
-          final p = (data['profile'] as Json?) ?? {};
-          return Center(
-            child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.person)),
-              title: Text(p['display_name'] ?? 'Voyageur'),
-              subtitle: const Text('Modifier mon profil'),
-              onTap: () => edit(context, p, refresh),
-              trailing: const Icon(Icons.edit_outlined),
-            ),
-          );
-        }),
-      ),
-      panel([
-        ListTile(
-          leading: const Icon(Icons.stars_outlined),
-          title: const Text('Points Mpepo'),
-          onTap: () => go(
-            context,
-            Scaffold(
-              appBar: AppBar(title: const Text('Fidélité')),
-              body: Remote(
-                'me/rewards',
-                (d, _) => ListView(
-                  padding: const EdgeInsets.all(18),
-                  children: [
-                    const Icon(
-                      Icons.workspace_premium,
-                      size: 76,
-                      color: purple,
-                    ),
-                    title('${d["points"]} points'),
-                    LinearProgressIndicator(
-                      value: ((d['points'] as int) % 1000) / 1000,
-                    ),
-                    Text(
-                      'Palier ${(d["points"] as int) ~/ 1000 + 1} · ${1000 - (d["points"] as int) % 1000} points avant le suivant',
-                    ),
-                    const Text(
-                      '1 point fictif par dollar confirmé. Les points sont retirés en cas d’annulation. Aucun avantage monétaire.',
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.badge_outlined),
-          title: const Text('Documents de voyage'),
-          onTap: () => go(context, const Documents()),
-        ),
-        ListTile(
-          leading: const Icon(Icons.people_outline),
-          title: const Text('Inviter un proche'),
-          onTap: () => invite(context),
-        ),
-        ListTile(
-          leading: const Icon(Icons.receipt_long_outlined),
-          title: const Text('Transactions'),
-          onTap: () => go(context, const Transactions()),
-        ),
-        ListTile(
-          leading: const Icon(Icons.support_agent),
-          title: const Text('Assistance'),
-          onTap: () => go(context, const Help()),
-        ),
-        SwitchListTile(
-          title: const Text('Mode sombre'),
-          value: dark.value,
-          onChanged: (v) async {
-            dark.value = v;
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool('dark', v);
-          },
-        ),
-      ]),
-      if (Api.offline)
-        TextButton(
-          onPressed: () async {
-            final yes = await sheet<bool>(
-              context,
-              'Supprimer les données de test ?',
-              action(
-                'Effacer dossiers, profil et documents',
-                () => Navigator.pop(context, true),
-              ),
-            );
-            if (yes != true) return;
-            try {
-              await Api.call('reset-demo');
-              for (final key in [
-                ...documentTypes.keys,
-                'invitation',
-                'recent',
-              ]) {
-                await localVault.delete(key: localKey(key));
-              }
-              if (context.mounted)
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const Start()),
-                  (_) => false,
-                );
-            } catch (_) {
-              if (context.mounted)
-                note(context, 'Effacement incomplet. Réessayez.');
-            }
-          },
-          child: const Text('Réinitialiser la démo'),
-        ),
-      if (Api.firebase)
-        OutlinedButton(
-          onPressed: () async {
-            await FirebaseAuth.instance.signOut();
-            if (context.mounted)
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const Start()),
-                (_) => false,
-              );
-          },
-          child: const Text('Déconnexion'),
-        ),
-    ],
+  void dispose() {
+    name.dispose();
+    email.dispose();
+    super.dispose();
+  }
+
+  Future<void> edit() async {
+    final previous = [name.text, email.text];
+    final save = await sheet<bool>(context, 'Informations personnelles', Column(children: [
+      TextField(controller: name, decoration: const InputDecoration(labelText: 'Nom complet')),
+      const SizedBox(height: 12),
+      TextField(controller: email, keyboardType: TextInputType.emailAddress,
+        decoration: const InputDecoration(labelText: 'Adresse e-mail')),
+      const Text('Ces informations restent sur le téléphone.'),
+      action('Enregistrer', () => Navigator.pop(context, true)),
+    ]));
+    if (!mounted) return;
+    if (save == true) {
+      try {
+        await localVault.write(key: localKey('profile'), value: jsonEncode({'name':name.text.trim(),'email':email.text.trim()}));
+        if (mounted) setState(() {});
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        note(context, 'Enregistrement impossible.');
+      }
+    }
+    name.text = previous.first;
+    email.text = previous.last;
+  }
+
+  Widget link(IconData icon, String label, Widget screen) => ListTile(
+    leading: Icon(icon), title: Text(label), trailing: const Icon(Icons.chevron_right),
+    onTap: () => go(context, screen),
   );
+
+  @override
+  Widget build(BuildContext context) => page('Profil', [
+    Card(color: const Color(0xff733e26), child: Padding(padding: const EdgeInsets.symmetric(vertical: 22),
+      child: ListTile(
+        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+        title: Text(name.text.trim().isEmpty ? 'Mon profil' : name.text, style: const TextStyle(color: Colors.white)),
+        subtitle: Text(email.text.trim().isEmpty ? 'Modifier mes informations' : email.text, style: const TextStyle(color: Colors.white)),
+        trailing: const Icon(Icons.edit_outlined, color: Colors.white),
+        onTap: ready ? edit : null,
+      ))),
+    panel([
+      link(Icons.confirmation_number_outlined, 'Mes réservations', const PpHistory()),
+      link(Icons.notifications_none, 'Notifications', const Inbox()),
+      link(Icons.badge_outlined, 'Mes documents', const Documents()),
+      link(Icons.headset_mic_outlined, 'Assistance', const Help()),
+    ]),
+    OutlinedButton(onPressed: () async {
+      if (Api.autonomous) {
+        try {
+          await Api.call('account/logout', {});
+        } catch (_) {
+          if (context.mounted) note(context, 'Session fermée sur cet appareil uniquement.');
+        }
+        await Api.vault.delete(key: Api.sessionKey);
+        Api.uid = '';
+      }
+      if (Api.firebase) await FirebaseAuth.instance.signOut();
+      if (context.mounted) Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const Start()), (_) => false);
+    }, child: const Text('Déconnexion')),
+  ]);
 }
 
 const localVault = FlutterSecureStorage();
-String localKey(String key) {
-  final scope = Api.firebase
-      ? FirebaseAuth.instance.currentUser!.uid
-      : Api.offline
-      ? 'offline'
-      : 'local';
-  return 'mpepo.${base64Url.encode(utf8.encode(scope))}.$key';
-}
+String localKey(String key) => 'mpepo.travelport.${Api.firebase ? FirebaseAuth.instance.currentUser!.uid : Api.base}.${Api.uid}.$key';
 
 const documentTypes = {
   'passport': 'Passeport',
@@ -316,7 +188,7 @@ class _DocumentsState extends State<Documents> {
       if (!mounted) return;
       final yes = await sheet<bool>(
         context,
-        'Aperçu du document fictif',
+        'Aperçu du document',
         Column(
           children: [
             Image.memory(bytes, height: 260),
@@ -343,7 +215,7 @@ class _DocumentsState extends State<Documents> {
   @override
   Widget build(BuildContext context) => page('Documents de voyage', [
     const Text(
-      'Documents fictifs uniquement. Stockage local, sans envoi. La caméra ou la galerie peut conserver une autre copie.',
+      'Stockage local, sans envoi. La caméra ou la galerie peut conserver une autre copie.',
     ),
     if (loading) const LinearProgressIndicator(),
     for (final item in documentTypes.entries)

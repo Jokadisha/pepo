@@ -4,18 +4,16 @@ import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:uuid/uuid.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'core/api.dart';
 
 part 'features/onboarding/start.dart';
 part 'features/search/home.dart';
 part 'features/bookings/results.dart';
+part 'features/bookings/pp.dart';
 part 'features/bookings/checkout.dart';
 part 'features/tickets/tickets.dart';
 part 'features/account/profile.dart';
@@ -58,22 +56,6 @@ String detail(Json t) => [
     '${t["infants"]} bébé${t["infants"] > 1 ? "s" : ""}',
   cabinName(t),
 ].join(' · ');
-List<Widget> itinerary(Json trip, Json offer) => [
-  for (final leg in trip['legs'] ?? [trip])
-    ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.flight_takeoff),
-      title: Text(routeName(leg)),
-      subtitle: Text('${dateText(leg["departure"])} · ${offer["outbound"]}'),
-    ),
-  if (trip['inbound'] != null)
-    ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.flight_land),
-      title: Text('${trip["destination"]} – ${trip["origin"]}'),
-      subtitle: Text('${dateText(trip["inbound"])} · ${offer["returning"]}'),
-    ),
-];
 Future<T?> go<T>(BuildContext c, Widget page) =>
     Navigator.push<T>(c, MaterialPageRoute<T>(builder: (_) => page));
 void note(BuildContext c, String msg) => ScaffoldMessenger.of(c)

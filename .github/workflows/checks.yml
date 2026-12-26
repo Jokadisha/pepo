@@ -3,6 +3,18 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  private-search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash infrastructure/vps/smoke.sh
+      - run: bash infrastructure/vps/test-mobile.sh
+  search-client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: cd infrastructure/vps && dart analyze search.dart && bash test-client.sh
   api:
     runs-on: ubuntu-latest
     steps:
@@ -39,7 +51,7 @@ jobs:
           name: mpepo-flutter
           path: apps/mobile/build/previews/*.png
           if-no-files-found: error
-      - run: flutter test --dart-define=MPEPO_OFFLINE=true
+      - run: flutter test --dart-define=MPEPO_PRIVATE=true
         env:
           MPEPO_PREVIEWS: '1'
       - uses: actions/upload-artifact@v4
@@ -47,6 +59,27 @@ jobs:
           name: parcours-mobile
           path: apps/mobile/build/previews/*.png
           if-no-files-found: error
+  windows-script:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          function ssh { if ($args[0] -eq '-G') { 'hostname 127.0.0.1' } else { 'dGVzdA==' } }
+          function dart { $global:LASTEXITCODE = 0 }
+          function flutter {
+            $global:LASTEXITCODE = 0
+            if ($args[0] -eq 'build') {
+              if ($args -notcontains "--$expected") { throw 'Wrong build mode' }
+              if ($args -notcontains '--dart-define=MPEPO_PRIVATE=true') { throw 'Missing private mode' }
+              if ($expected -eq 'release' -and $env:GRADLE_OPTS -notmatch 'org.gradle.java.home') { throw 'No JDK override' }
+            }
+          }
+          $global:LASTEXITCODE = 0
+          $expected = 'debug'
+          ./infrastructure/vps/mobile.ps1 -BuildOnly -DebugApk
+          $expected = 'release'
+          ./infrastructure/vps/mobile.ps1 -BuildOnly
   apk:
     runs-on: ubuntu-latest
     defaults:
@@ -57,15 +90,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
       - run: dart bootstrap.dart
       - run: flutter pub get
-      - run: flutter build apk --debug --target-platform android-arm64 --dart-define=MPEPO_OFFLINE=true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mpepo-android-demo
-          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
+      - run: flutter build apk --debug --target-platform android-arm64 --dart-define=MPEPO_PRIVATE=true

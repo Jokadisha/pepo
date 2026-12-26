@@ -1,12 +1,13 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:mpepo/core/api.dart';
+
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:mpepo/main.dart';
 
 void main() {
@@ -40,29 +41,17 @@ void main() {
     );
     await icons.load();
   });
-  Future<void> start(
-    WidgetTester t, {
-    bool seen = true,
-    bool night = false,
-  }) async {
-    t.view.physicalSize = const Size(390, 844);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.resetPhysicalSize);
-    addTearDown(t.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({'seen': seen, 'dark': night});
-    if (Api.offline) FlutterSecureStorage.setMockInitialValues({});
-    await t.pumpWidget(
-      const RepaintBoundary(key: ValueKey('screen'), child: Mpepo()),
-    );
+  Future<void> prepareImages(WidgetTester t, List<String> assets) async {
+    if (!Platform.environment.containsKey('MPEPO_PREVIEWS')) return;
+    await t.pumpWidget(const MaterialApp(home: Scaffold()));
+    final context = t.element(find.byType(Scaffold));
+    await t.runAsync(() async {
+      await Future.wait([
+        for (final name in assets)
+          precacheImage(AssetImage('assets/$name.jpg'), context),
+      ]).timeout(const Duration(seconds: 10));
+    });
     await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    await t.pumpAndSettle();
-  }
-
-  Future<void> tap(WidgetTester t, Finder f) async {
-    await t.ensureVisible(f);
-    await t.tap(f);
-    await t.pumpAndSettle();
   }
 
   Future<void> capture(WidgetTester t, String name) async {
@@ -81,97 +70,109 @@ void main() {
     });
   }
 
-  testWidgets('Découverte puis assistance locale', (t) async {
-    await start(t, seen: false);
-    for (int i = 0; i < 3; i++) {
-      final ctx = t.element(find.byType(Start));
-      await t.runAsync(() async {
-        await precacheImage(AssetImage('assets/${38 + i}.jpg'), ctx);
-      });
-      await t.pumpAndSettle();
-      await capture(t, 'intro$i');
-      await tap(t, find.text(i == 2 ? 'Commencer' : 'Suivant'));
+  testWidgets('Première ouverture et inscription privée', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    t.view.physicalSize = const Size(360, 780);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await prepareImages(t, ['38']);
+    const root = RepaintBoundary(key: ValueKey('screen'), child: Mpepo());
+    await t.pumpWidget(root);
+    await t.pump();
+    expect(find.text('Mpepo'), findsOneWidget);
+    await capture(t, 'ouverture');
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(find.text('Passer'), findsOneWidget);
+    await capture(t, 'bienvenue');
+    await t.tap(find.text('Passer'));
+    await t.pumpAndSettle();
+    expect(find.text('Se connecter'), findsOneWidget);
+    await capture(t, 'connexion');
+    await t.tap(find.text('Créer un compte'));
+    await t.pumpAndSettle();
+    expect(find.text('Confirmer le mot de passe'), findsOneWidget);
+    await capture(t, 'inscription');
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(root);
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(find.text('Passer'), findsNothing);
+    expect(find.text('Se connecter'), findsOneWidget);
+  }, skip: !const bool.fromEnvironment('MPEPO_PRIVATE'));
+
+  testWidgets('Accueil vide et navigation complète', (t) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await prepareImages(t, ['discover0', 'discover1']);
+    await t.pumpWidget(RepaintBoundary(key: const ValueKey('screen'),
+      child: MaterialApp(debugShowCheckedModeBanner: false, theme: const Mpepo().theme(false), home: const Home())));
+    await t.pumpAndSettle();
+    for (final label in ['Accueil', 'Billets', 'Aide', 'Profil']) {
+      expect(find.text(label), findsOneWidget);
     }
-    await tap(t, find.text('Explorer en mode test'));
-    await tap(t, find.text('Aide'));
-    await tap(t, find.text('Paiement en attente'));
-    expect(find.textContaining('15 minutes'), findsOneWidget);
+    expect(find.byTooltip('Notifications'), findsOneWidget);
+    expect(find.text('FIH'), findsNothing);
+    for (final text in ['Ville de départ','Ville d’arrivée','Aller simple','Aller - Retour','Multi - Ville','Découverte','Points Mpepo']) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.text('Préproduction'), findsNothing);
+    await capture(t, 'accueil');
+    await t.ensureVisible(find.text('Points Mpepo'));
+    await t.pumpAndSettle();
+    await capture(t, 'decouverte');
+    await t.ensureVisible(find.text(' Mpepo'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('1 adulte'));
+    await t.pumpAndSettle();
+    await capture(t, 'passagers');
+    await t.tap(find.byTooltip('Ajouter · Adultes'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Confirmer'));
+    await t.pumpAndSettle();
+    expect(find.text('2 adultes'), findsOneWidget);
+    await t.tap(find.text('Profil'));
+    await t.pumpAndSettle();
+    await capture(t, 'profil');
   });
-  for (final night in [false, true]) {
-    testWidgets('Recherche et passagers, sombre=$night', (t) async {
-      await start(t, night: night);
-      await tap(t, find.text('Explorer en mode test'));
-      await capture(t, night ? 'dark' : 'light');
-      await tap(t, find.text('A/R'));
-      expect(find.text('Retour'), findsOneWidget);
-      await tap(t, find.byTooltip('Inverser'));
-      expect(
-        t.getCenter(find.text('FBM')).dx,
-        lessThan(t.getCenter(find.text('FIH')).dx),
-      );
-      await tap(t, find.text('1 adulte'));
-      if (night) await capture(t, 'passengers');
-      await tap(t, find.byTooltip('Ajouter · Adultes'));
-      await tap(t, find.text('Confirmer'));
-      expect(find.text('2 adultes'), findsOneWidget);
-      await tap(t, find.text('Multiville'));
-      expect(find.text('Trajet 2'), findsOneWidget);
-    });
-  }
-  if (Api.offline) {
-    testWidgets('Recherche, siège, paiement et annulation', (t) async {
-      FlutterSecureStorage.setMockInitialValues({});
-      await start(t);
-      await tap(t, find.text('Explorer en mode test'));
-      await tap(t, find.text('Rechercher un vol'));
-      await capture(t, 'results');
-      await tap(t, find.textContaining('08:15').first);
-      await tap(t, find.text('Choisir ce vol'));
-      await t.enterText(find.byType(TextFormField).first, 'Aline');
-      await t.enterText(find.byType(TextFormField).last, 'Demo');
-      await tap(t, find.text('Choisir un siège'));
-      await capture(t, 'seats');
-      await tap(t, find.text('2C'));
-      await t.scrollUntilVisible(
-        find.textContaining('Continuer ·'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tap(t, find.textContaining('Continuer ·'));
-      await tap(t, find.text('M-Pesa'));
-      await capture(t, 'payment');
-      await tap(t, find.text('Simuler le paiement'));
-      await tap(t, find.text('Voir le dossier'));
-      expect(find.textContaining('Siège 2C'), findsOneWidget);
-      await capture(t, 'ticket');
-      await tap(t, find.text('Annuler le voyage'));
-      await tap(t, find.text('Confirmer l’annulation'));
-      expect(find.text('Remboursement simulé'), findsOneWidget);
-      final points = await Api.call('me/rewards');
-      expect(points['points'], 0);
-    });
-    testWidgets('Billets en attente et fidélité', (t) async {
-      await start(t);
-      await tap(t, find.text('Explorer en mode test'));
-      await tap(t, find.text('Billets'));
-      await tap(t, find.text('À payer'));
-      expect(find.textContaining('Aucun dossier'), findsOneWidget);
-      await tap(t, find.text('Profil'));
-      await capture(t, 'profile');
-      await tap(t, find.text('Points Mpepo'));
-      expect(find.text('0 points'), findsOneWidget);
-    });
-    test('Tarif multiville famille simulé', () {
-      final rows = Demo.offers({
-        'legs': [
-          {'origin': 'FIH', 'destination': 'FBM'},
-          {'origin': 'FBM', 'destination': 'NBO'},
-        ],
-        'adults': 1,
-        'children': 1,
-        'infants': 1,
-      });
-      expect(rows.first['total'], 962);
-    });
-  }
+
+  testWidgets('Deux passagers sans données préremplies', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(RepaintBoundary(key: const ValueKey('screen'), child: MaterialApp(
+      debugShowCheckedModeBanner: false, theme: const Mpepo().theme(false), home: const Checkout({
+      'origin':'FIH','destination':'FBM','adults':2,'departure':'2030-01-01'
+    }, {}))));
+    await t.pumpAndSettle();
+    await capture(t, 'voyageurs');
+    expect(find.byType(TextFormField), findsNWidgets(7));
+    for (final field in t.widgetList<TextField>(find.byType(TextField))) {
+      expect(field.controller!.text, isEmpty);
+    }
+    await t.ensureVisible(find.text('Vérifier le prix'));
+    await t.tap(find.text('Vérifier le prix'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Prénoms requis'), findsNWidgets(2));
+  });
+
+  testWidgets('Aucune notification inventée en l’absence d’événements', (t) async {
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      historyContent(context, [{'status':'held'}], true, () {})))));
+    expect(find.text('Aucune notification'), findsOneWidget);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      historyContent(context, [{
+        'locator': 'PP1234',
+        'events': [{'status':'cancelled','at':'2026-01-01T12:00:00Z'}]
+      }], true, () {})))));
+    expect(find.text('Réservation annulée'), findsOneWidget);
+    expect(find.text('PNR · PP1234'), findsOneWidget);
+  });
 }
