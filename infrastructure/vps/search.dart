@@ -60,7 +60,7 @@ Future<void> main() async {
             req.contentLength < 1 || req.contentLength > 4096) {
           throw const FormatException();
         }
-        body = await req.transform(utf8.decoder).join().timeout(const Duration(seconds: 5));
+        body = await utf8.decoder.bind(req).join().timeout(const Duration(seconds: 5));
         if (jsonDecode(body) is! Map) throw const FormatException();
       }
       final (status, data) = await call(path,body);
