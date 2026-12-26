@@ -35,12 +35,12 @@ class _StartState extends State<Start> {
   }
 
   void enter() {
-    if (step < 3) {
+    if (step < 3 && !(Api.autonomous && step == 2)) {
       setState(() => step = step + 1);
       return;
     }
     SharedPreferences.getInstance().then((p) => p.setBool('seen', true));
-    setState(() => step = 4);
+    setState(() => step = Api.autonomous ? 3 : 4);
   }
 
   @override
@@ -54,6 +54,7 @@ class _StartState extends State<Start> {
         }),
       ]);
     if (step == 4) return const Home();
+    if (step == 3 && Api.autonomous) return const PrivateHome();
     if (step == 3) return Welcome(enter);
     if (step < 0)
       return const Scaffold(
@@ -133,9 +134,9 @@ class _StartState extends State<Start> {
                     const SizedBox(height: 12),
                     Text(
                       [
-                        'De Kinshasa à Nairobi, explorez les villes desservies.',
+                        'Recherchez par ville ou par code aéroport.',
                         'Comparez les horaires et les prix pour tous les voyageurs.',
-                        'Retrouvez vos dossiers et suivez vos paiements simulés.',
+                        'Retrouvez vos réservations et suivez leur statut.',
                       ][step],
                       textAlign: TextAlign.center,
                     ),
@@ -242,13 +243,7 @@ class _WelcomeState extends State<Welcome> {
     const Icon(Icons.travel_explore, size: 100, color: purple),
     title(signup ? 'Créer un compte' : 'Bienvenue à bord'),
     if (!Api.firebase) ...[
-      const Text(
-        Api.offline
-            ? 'Démo sur cet appareil. Utilisez des noms fictifs. Aucun débit ni billet réel.'
-            : 'Session locale partagée. Utilisez des informations fictives. Aucun paiement ni billet réel.',
-      ),
-      const SizedBox(height: 24),
-      action('Explorer en mode test', widget.enter),
+      action('Continuer', widget.enter),
     ] else ...[
       if (const bool.fromEnvironment('GOOGLE_LOGIN'))
         OutlinedButton(

@@ -14,7 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from app.core.store import identity
-from app.features.flights.routes import Search
+from app.features.flights.routes import Search as BaseSearch
+from pydantic import Field as AirportField
+
+
+class Search(BaseSearch):
+    origin: str = AirportField(pattern="^[A-Z]{3}$")
+    destination: str = AirportField(pattern="^[A-Z]{3}$")
+
 
 router = APIRouter(tags=["Travelport préproduction"])
 AUTH = "https://auth.pp.travelport.net/oauth/token"

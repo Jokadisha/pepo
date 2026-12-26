@@ -4,13 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:uuid/uuid.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'core/api.dart';
 
 part 'features/onboarding/start.dart';
@@ -182,7 +179,7 @@ class Mpepo extends StatelessWidget {
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: Api.autonomous ? const PrivateHome() : const Start(),
+      home: const Start(),
     ),
   );
 }

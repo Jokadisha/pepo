@@ -16,7 +16,7 @@ def test_mobile_scope():
         assert client.get("/health").json()["environment"]=="travelport_pp"
         for path in ("/docs","/v1/bookings",PREFIX+"/check",PREFIX+"/holds/"+str(uuid4())+"/card"):
             assert client.post(path,json={}).status_code==404
-        assert client.post(PREFIX+"/holds",json={"quote_id":str(uuid4())}).status_code==404
+        assert client.post(PREFIX+"/holds",json={"quote_id":str(uuid4())}).status_code==422
         assert client.post(PREFIX+"/search",json={"q":"x"*9000}).status_code==413
         store().change(namespace("mpepo-private-pp"),"q",lambda _:{"id":"q","session":"hidden","attempt":"hidden"})
         assert client.get(PREFIX+"/holds").json()==[{"id":"q"}]
@@ -38,7 +38,7 @@ def test_pnr_flow(monkeypatch):
         if url == SESSION:
             return {"ReservationResponse": {"Reservation": ident}}
         if url.endswith("/travelers"):
-            assert body["Traveler"]["PersonName"]["Surname"] == "MPEPOTEST"
+            assert body["Traveler"]["PersonName"]["Surname"] == "DOE"
             return {"TravelerResponse": {"Traveler": ident}}
         if url.endswith("/buildfromcatalogproductofferings"):
             return {"OfferListResponse": {"OfferID": [{**ident, **offer}]}}
@@ -59,9 +59,10 @@ def test_pnr_flow(monkeypatch):
         assert ("POST", BOOK+"wb") not in calls
         path = PREFIX + "/holds"
         for _ in range(2):
-            result = client.post(path, json={"quote_id":price["quote_id"]}).json()
+            result = client.post(path, json={"email":"a@example.org","prefix":"243","phone":"810000000","passengers":[{"given":"Jane","surname":"Doe"}],"quote_id":price["quote_id"]}).json()
             assert result["locator"] == "PP1234" and result["status"] == "held"
         assert calls.count(("POST", BOOK+"wb")) == 1
         assert client.get(path).json()[0]["outbound"] == original["outbound"]
         assert client.get(path + "/" + price["quote_id"]).json()["locator"] == "PP1234"
         assert client.delete(path + "/" + price["quote_id"]).json()["status"] == "cancelled"
+        assert [e["status"] for e in client.get(path).json()[0]["events"]] == ["held","cancelled"]

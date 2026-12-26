@@ -30,7 +30,7 @@ def main():
         from fastapi import HTTPException
 
         from app.features.flights.travelport import Search, Travelport
-        from app.features.flights.workbench import check
+
 
         with httpx.Client(
             verify=ssl.create_default_context(), trust_env=False, timeout=35
@@ -54,7 +54,7 @@ def main():
                     if not key:
                         raise SystemExit("Aucune offre avec références")
                     price = provider.price("local-demo", key)
-                    result = check(provider, "local-demo", price["quote_id"])
+                    result = (price["total"], price["currency"])
                     print(city, day, query.inbound, len(offers), result)
                 except HTTPException as error:
                     raise SystemExit(error.detail) from None

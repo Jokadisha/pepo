@@ -5,7 +5,7 @@ import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.store import identity
 from app.features.flights.travelport import (
@@ -21,31 +21,50 @@ SESSION = AIR + "book/session/reservationworkbench"
 EMPTY = {"ReservationID": {}}
 
 
-def traveler(index):
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Passenger(Input):
+    given: str = Field(max_length=50, pattern=r"^[A-Za-z]+(?:[ '-][A-Za-z]+)*$")
+    surname: str = Field(max_length=50, pattern=r"^[A-Za-z]+(?:[ '-][A-Za-z]+)*$")
+
+
+class CheckRequest(Input):
+    quote_id: UUID
+    passengers: list[Passenger] = Field(min_length=1, max_length=9)
+    email: str = Field(max_length=150, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    prefix: str = Field(pattern=r"^[1-9][0-9]{0,2}$")
+    phone: str = Field(pattern=r"^[0-9]{6,12}$")
+
+
+def traveler(person, contact):
     return {
         "Traveler": {
             "@type": "Traveler",
             "passengerTypeCode": "ADT",
             "PersonName": {
                 "@type": "PersonNameDetail",
-                "Given": "TEST" + chr(65 + index),
-                "Surname": "MPEPOTEST",
+                "Given": person.given.upper(),
+                "Surname": person.surname.upper(),
             },
             "Telephone": [
                 {
                     "@type": "Telephone",
-                    "countryAccessCode": "1",
-                    "areaCityCode": "202",
-                    "phoneNumber": "5550100",
+                    "countryAccessCode": contact.prefix,
+                    "phoneNumber": contact.phone,
                     "role": "Home",
                 }
             ],
-            "Email": [{"value": "test@example.invalid"}],
+            "Email": [{"value": contact.email}],
         }
     }
 
 
-def check(provider, uid, key, prepare=None):
+def check(provider, uid, data, prepare=None):
+    key = str(data.quote_id)
+    if len(data.passengers) != provider.lookup(uid, "quote", key)[1]:
+        raise HTTPException(422, "Nombre de passagers incorrect")
     transferred = False
     ref, count, expected, currency, _ = provider.lookup(uid, "quote", key, consume=True)
     try:
@@ -58,11 +77,11 @@ def check(provider, uid, key, prepare=None):
         raise invalid() from None
     try:
         for i in range(count):
-            data = provider.request(
+            response = provider.request(
                 AIR + f"book/traveler/reservationworkbench/{session}/travelers",
-                traveler(i),
+                traveler(data.passengers[i], data),
             )
-            if not data["TravelerResponse"]["Traveler"]["Identifier"]["value"]:
+            if not response["TravelerResponse"]["Traveler"]["Identifier"]["value"]:
                 raise ValueError
         result = provider.request(
             AIR
@@ -104,15 +123,10 @@ def check(provider, uid, key, prepare=None):
     }
 
 
-class CheckRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    quote_id: UUID
-
-
 @router.post("/flights/travelport/check")
 def validate_workbench(
     data: CheckRequest, request: Request, uid: str = Depends(identity)
 ):
     if os.getenv("TRAVELPORT_CHECK") != "1":
         raise HTTPException(403, "Vérification temporaire désactivée")
-    return check(request.app.state.travelport, uid, data.quote_id)
+    return check(request.app.state.travelport, uid, data)

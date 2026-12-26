@@ -10,7 +10,7 @@ class PrivateHome extends StatefulWidget {
 
 class _PrivateHomeState extends State<PrivateHome> {
   bool busy = true, active = false;
-  int tab = 0;
+
   String? message;
   final code = TextEditingController();
   @override
@@ -33,11 +33,13 @@ class _PrivateHomeState extends State<PrivateHome> {
         code.clear();
       }
       if (await Api.vault.read(key: Api.key) == null) return;
-      await Api.call('$_pp/holds');
+      final capabilities = await Api.call('$_pp/capabilities');
+      if (capabilities['manual_passengers'] != true) throw ApiError(404);
       if (mounted) setState(() => active = true);
     } catch (e) {
       if (mounted) setState(() => message = e is ApiError && e.code == 401
         ? 'Code refusé. Vérifiez le code privé du VPS.'
+        : e is ApiError && e.code == 404 ? 'Mise à jour du serveur Mpepo requise.'
         : 'Connexion HTTPS impossible. Vérifiez le réseau et le certificat.');
     } finally {
       if (mounted) setState(() => busy = false);
@@ -57,30 +59,13 @@ class _PrivateHomeState extends State<PrivateHome> {
       const SizedBox(height: 16),
       action(busy ? 'Connexion…' : 'Se connecter', busy ? null : connect),
     ]);
-    return Scaffold(
-      body: SafeArea(child: tab == 0 ? const SearchForm() : tab == 1
-        ? const PpHistory() : page('Accès de test', [
-          title('Travelport · Préproduction'),
-          const Text('Voyageurs fictifs uniquement. Les dossiers ne permettent pas de voyager. Aucun paiement.'),
-          action('Déconnecter ce téléphone', () async {
-            await Api.vault.delete(key: Api.key);
-            if (mounted) setState(() { active = false; tab = 0; });
-          }),
-        ])),
-      bottomNavigationBar: NavigationBar(selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.flight_takeoff), label: 'Vols'),
-          NavigationDestination(icon: Icon(Icons.bookmark_outline), label: 'Dossiers'),
-          NavigationDestination(icon: Icon(Icons.lock_outline), label: 'Accès'),
-        ]),
-    );
+    return const Home();
   }
 }
 
 class PpReview extends StatefulWidget {
-  final Json trip, offer;
-  const PpReview(this.trip, this.offer, {super.key});
+  final Json trip, offer, manifest;
+  const PpReview(this.trip, this.offer, this.manifest, {super.key});
   @override
   State<PpReview> createState() => _PpReviewState();
 }
@@ -94,14 +79,21 @@ class _PpReviewState extends State<PpReview> {
     final id = price['quote_id'] as String;
     Json? row;
     try {
-      row = await Api.call('$_pp/holds', {'quote_id': id}) as Json;
-    } catch (_) {
+      row = await Api.call('$_pp/holds', {'quote_id': id, ...widget.manifest}) as Json;
+    } catch (e) {
+      if (e is ApiError && [404,409,422].contains(e.code)) {
+        if (mounted) {
+          note(context, e.code == 422 ? 'Vérifiez les passagers.' : 'Tarif expiré ou modifié. Relancez la recherche.');
+          Navigator.pop(context);
+        }
+        return;
+      }
       // Never replay a commit. Recover by looking up the same quote.
       try { row = await Api.call('$_pp/holds/$id') as Json; } catch (_) {}
     }
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-      builder: (_) => PpRecord(row ?? {'id': id, 'status': 'unknown'})));
+    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute<void>(
+      builder: (_) => PpRecord(row ?? {'id': id, 'status': 'unknown'})), (r) => r.isFirst);
   }
   @override
   Widget build(BuildContext context) => FutureBuilder<dynamic>(
@@ -113,15 +105,18 @@ class _PpReviewState extends State<PpReview> {
           for (final s in widget.offer[leg])
             ListTile(title: Text('${s["flight"]} · ${routeName(s)}'),
               subtitle: Text('${s["depart"]} – ${s["arrive"]}'.replaceAll('T', ' '))),
+        for (final person in widget.manifest['passengers'])
+          ListTile(leading: const Icon(Icons.person_outline), title: Text('${person["given"]} ${person["surname"]}')),
+        Text('${widget.manifest["email"]} · +${widget.manifest["prefix"]} ${widget.manifest["phone"]}'),
         if (snap.hasError) const Text('Tarif non confirmé. Revenez à la recherche et actualisez les offres.')
         else if (q == null) const LinearProgressIndicator()
         else ...[
           panel([
             if (q['changed'] == true) Text('Tarif modifié depuis la recherche · ${widget.offer["total"]} ${widget.offer["currency"]} auparavant'),
             title('Total vérifié · ${q["total"]} ${q["currency"]}'),
-            const Text('Devis valable jusqu’à 3 minutes. La confirmation crée un dossier de test chez Travelport, avec des passagers fictifs. Aucun débit ni billet.'),
+            const Text('Tarif valable 3 minutes maximum. La confirmation transmet les informations à Travelport en préproduction. Aucun débit ni émission de billet.'),
           ]),
-          action(sent ? 'Création en cours…' : 'Confirmer la réservation de test',
+          action(sent ? 'Création en cours…' : 'Confirmer la réservation',
             sent ? null : () => reserve(q as Json)),
         ],
       ]);
@@ -129,7 +124,8 @@ class _PpReviewState extends State<PpReview> {
 }
 
 class PpHistory extends StatefulWidget {
-  const PpHistory({super.key});
+  final bool inbox;
+  const PpHistory({this.inbox = false, super.key});
   @override
   State<PpHistory> createState() => _PpHistoryState();
 }
@@ -139,25 +135,15 @@ class _PpHistoryState extends State<PpHistory> {
   void reload() => setState(() => records = Api.call('$_pp/holds'));
   @override
   Widget build(BuildContext context) => FutureBuilder<dynamic>(
-    future: records, builder: (context,snap) => page('Mes dossiers de test', [
+    future: records, builder: (context,snap) => page(widget.inbox ? 'Notifications' : 'Mes réservations', [
       if (snap.hasError) retry(snap.error, reload)
       else if (!snap.hasData) const LinearProgressIndicator()
-      else ...[
-        if ((snap.data as List).isEmpty) const Text('Aucune réservation de test.'),
-        for (final row in snap.data as List)
-          Card(child: ListTile(leading: const Icon(Icons.flight, color: purple),
-            title: Text(row['locator'] == null ? 'Dossier sans PNR confirmé' : 'PNR · ${row["locator"]}'),
-            subtitle: Text(_status(row['status'])), trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              await go(context, PpRecord(row as Json));
-              if (mounted) reload();
-            })),
-      ],
+      else historyContent(context, snap.data as List, widget.inbox, reload),
     ]));
 }
 
 String _status(String state) => switch (state) {
-  'held' => 'Réservation de test · Sans billet',
+  'held' => 'Réservation · Sans billet',
   'cancelled' => 'Réservation annulée',
   'price_changed' => 'Tarif modifié · Relancez la recherche',
   'commit_pending' => 'Confirmation en attente',
@@ -193,7 +179,7 @@ class _PpRecordState extends State<PpRecord> {
       const Icon(Icons.confirmation_number_outlined, size: 42, color: purple),
       title(uncertain ? 'État non vérifié' : _status(row['status'])),
       if (row['locator'] != null) ...[
-        const Text('Référence PNR de test'),
+        const Text('Référence PNR'),
         SelectableText(row['locator'], style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 4)),
       ],
       for (final leg in ['outbound', 'inbound'])
@@ -209,7 +195,7 @@ class _PpRecordState extends State<PpRecord> {
     action('Actualiser le dossier', busy ? null : () => refresh()),
     if (!uncertain && row['status'] == 'held')
       OutlinedButton(onPressed: busy ? null : () async {
-        final confirmed = await sheet<bool>(context, 'Annuler cette réservation de test ?',
+        final confirmed = await sheet<bool>(context, 'Annuler cette réservation ?',
           action('Confirmer l’annulation', () => Navigator.pop(context,true)));
         if (mounted && confirmed == true) await refresh(true);
       }, child: const Text('Annuler la réservation')),

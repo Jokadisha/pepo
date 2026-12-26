@@ -5,8 +5,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
 
-part 'demo.dart';
-
 typedef Json = Map<String, dynamic>;
 
 class Api {
@@ -14,8 +12,6 @@ class Api {
   static const ca = String.fromEnvironment('MPEPO_CA');
   static const vault = FlutterSecureStorage();
   static const key = 'mpepo.private.operator.v1';
-  static const offline =
-      bool.fromEnvironment("MPEPO_OFFLINE") && !travelport && !firebase;
   static const travelport = autonomous || bool.fromEnvironment('TRAVELPORT_PP');
   static const firebase = bool.fromEnvironment('FIREBASE_AUTH');
   static const base = String.fromEnvironment(
@@ -24,7 +20,7 @@ class Api {
   );
 
   static Future<dynamic> call(String path, [Json? data, String? method]) async {
-    if (offline) return Demo.call(path, data, method);
+    if (!path.startsWith('flights/travelport/')) throw StateError('Travelport requis');
     final uri = Uri.parse('$base/v1/$path');
     if (firebase && uri.scheme != 'https') throw StateError('HTTPS requis');
     final request = http.Request(method ?? (data == null ? 'GET' : 'POST'), uri)

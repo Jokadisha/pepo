@@ -1,5 +1,6 @@
-"""Operator-only PP holds with synthetic travelers. No payment or issuance."""
+"""Operator-only PP holds with operator-entered travelers. No payment or issuance."""
 
+from datetime import datetime, timezone
 import os
 import re
 from uuid import UUID, uuid4
@@ -10,7 +11,7 @@ from app.core.store import identity, store
 from app.features.flights.travelport import AIR, PARSE_ERRORS, invalid, read_price
 from app.features.flights.workbench import CheckRequest, check
 
-router = APIRouter(prefix="/flights/travelport/holds", tags=["Dossiers de test"])
+router = APIRouter(prefix="/flights/travelport/holds", tags=["Réservations"])
 BOOK = AIR + "book/reservation/reservations/"
 
 
@@ -82,6 +83,9 @@ def transition(uid, key, cancel, action):
         def update(current):
             if current["attempt"] != attempt:
                 raise HTTPException(409, "Conflit de dossier")
+            if "status" in fields:
+                event = {"status": fields["status"], "at": datetime.now(timezone.utc).isoformat()}
+                fields["events"] = [*current.get("events", []), event]
             return {**current, **fields}
 
         return store().change(owner, key, update)
@@ -109,6 +113,9 @@ def hold(data: CheckRequest, request: Request, uid: str = Depends(operator)):
         return public(previous)
     _, adults, _, _, itinerary = provider.lookup(uid, "quote", key)
 
+    if adults != len(data.passengers):
+        raise HTTPException(422, "Nombre de passagers incorrect")
+
     def execute(row, save):
         def prepare(session, total, unit):
             save(session=session, total=str(total), currency=unit, adults=adults, outbound=itinerary["outbound"], inbound=itinerary["inbound"])
@@ -119,7 +126,7 @@ def hold(data: CheckRequest, request: Request, uid: str = Depends(operator)):
 
             return commit
 
-        return check(provider, uid, key, prepare)
+        return check(provider, uid, data, prepare)
 
     return transition(uid, key, False, execute)
 

@@ -1,10 +1,11 @@
-"""Single-operator HTTPS sandbox. Only GDS search, price and synthetic holds."""
+"""Single-operator HTTPS sandbox. Only GDS search, price and unpaid holds."""
 import json
 import os
 import secrets
 from pathlib import Path
 
 import uvicorn
+from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -19,6 +20,14 @@ def create(token: str):
     if len(token) < 32 or not token.isascii():
         raise ValueError("Invalid operator key")
     api = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid_request(request, error):
+        return JSONResponse({"detail": "Saisie invalide"}, status_code=422)
+
+    @api.get(PREFIX + "/capabilities")
+    def capabilities():
+        return {"manual_passengers": True}
 
     @api.middleware("http")
     async def guard(request: Request, call_next):

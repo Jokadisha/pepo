@@ -87,7 +87,7 @@ def api(monkeypatch):
         app.dependency_overrides.clear()
         quote = client.post(base + "price", json=data).json()
         assert not quote["changed"]
-        yield client, {"quote_id": quote["quote_id"]}, events, options
+        yield client, {"email":"a@example.org","prefix":"243","phone":"810000000","passengers":[{"given":"Jane","surname":"Doe"},{"given":"John","surname":"Doe"}],"quote_id": quote["quote_id"]}, events, options
 
 
 @pytest.mark.parametrize(
@@ -110,7 +110,10 @@ def test_operator(api, timeout):
     app.dependency_overrides[operator] = lambda: "local-demo"
     url = base + "holds"
     path = url + "/" + data["quote_id"]
+    assert client.post(url, json={**data, "passengers":data["passengers"][:1]}).status_code == 422
+    assert client.post(url, json={**data, "phone":"abc"}).status_code == 422
     result = client.post(url, json=data)
+    assert data["email"] not in result.text
     assert result.status_code == (502 if timeout else 200)
     assert client.post(url, json=data).json()["status"] == (
         "manual_review" if timeout else "held"

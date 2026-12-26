@@ -16,7 +16,7 @@ class _HomeState extends State<Home> {
         index: tab,
         children: [
           form,
-          if (tab == 1) const Tickets() else const SizedBox(),
+          if (tab == 1) const PpHistory() else const SizedBox(),
           if (tab == 2) const Help() else const SizedBox(),
           if (tab == 3) const Profile() else const SizedBox(),
         ],
@@ -51,20 +51,18 @@ class SearchForm extends StatefulWidget {
 }
 
 class _SearchFormState extends State<SearchForm> {
-  int mode = 0, adults = 1, children = 0, infants = 0;
+  int mode = 0, adults = 1;
   bool business = false;
   final now = DateUtils.dateOnly(DateTime.now());
-  late DateTime back = now.add(const Duration(days: 14));
+  DateTime? back;
   final legs = <Json>[];
   final recent = <Json>[];
   @override
   void initState() {
     super.initState();
-    if (Api.offline) restore();
+    restore();
     legs.add({
-      'origin': 'FIH',
-      'destination': 'FBM',
-      'departure': iso(now.add(const Duration(days: 7))),
+      'origin': '', 'destination': '', 'departure': '',
     });
   }
 
@@ -82,7 +80,7 @@ class _SearchFormState extends State<SearchForm> {
   }
 
   Future<void> persist() async {
-    if (!Api.offline) return;
+
     try {
       await localVault.write(
         key: localKey('recent'),
@@ -97,14 +95,7 @@ class _SearchFormState extends State<SearchForm> {
     final last = legs.last;
     legs.add({
       'origin': last['destination'],
-      'destination': last['destination'] == 'NBO' ? 'FIH' : 'NBO',
-      'departure': iso(
-        DateTime.parse(last['departure'])
-                .add(const Duration(days: 1))
-                .isAfter(now.add(const Duration(days: 364)))
-            ? now.add(const Duration(days: 364))
-            : DateTime.parse(last['departure']).add(const Duration(days: 1)),
-      ),
+      'destination': '', 'departure': '',
     });
   }
 
@@ -124,11 +115,14 @@ class _SearchFormState extends State<SearchForm> {
               ),
               onChanged: (v) => update(() => query = v.toLowerCase().trim()),
             ),
-            if (!cities.entries.any(
+            if (RegExp(r'^[a-z]{3}$').hasMatch(query) && !cities.containsKey(query.toUpperCase()))
+              ListTile(title: Text('Code IATA · ${query.toUpperCase()}'),
+                onTap: () => Navigator.pop(ctx, query.toUpperCase()))
+            else if (!cities.entries.any(
               (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
             ))
               const ListTile(
-                title: Text('Aucun aéroport disponible pour ce nom.'),
+                title: Text('Saisissez les trois lettres du code IATA.'),
               ),
             for (final e in cities.entries.where(
               (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
@@ -152,13 +146,17 @@ class _SearchFormState extends State<SearchForm> {
   }
 
   Future<void> date(Json leg, bool returning) async {
+    if (returning && leg['departure'] == '') {
+      note(context, 'Choisissez d’abord la date de départ.');
+      return;
+    }
     final min = returning
         ? DateTime.parse(leg['departure']).add(const Duration(days: 1))
         : now.add(const Duration(days: 1));
     final max = now.add(Duration(days: returning ? 365 : 364));
     final d = await showDatePicker(
       context: context,
-      initialDate: returning ? back : DateTime.parse(leg['departure']),
+      initialDate: returning ? back ?? min : DateTime.tryParse(leg['departure']) ?? min,
       firstDate: min,
       lastDate: max,
     );
@@ -168,13 +166,13 @@ class _SearchFormState extends State<SearchForm> {
           back = d;
         } else {
           leg['departure'] = iso(d);
-          if (!back.isAfter(d)) back = d.add(const Duration(days: 1));
+          if (back != null && !back!.isAfter(d)) back = null;
         }
       });
   }
 
   Future<void> passengers() async {
-    int a = adults, k = children, b = infants;
+    int a = adults;
     final ok = await sheet<bool>(
       context,
       'Passagers',
@@ -221,28 +219,11 @@ class _SearchFormState extends State<SearchForm> {
                 'Adultes',
                 '12 ans et plus',
                 a,
-                b > 1 ? b : 1,
-                9 - k - b,
+                1,
+                9,
                 (v) => a = v,
               ),
-              if (Api.offline) ...[
-                counter('Enfants', '2 à 11 ans', k, 0, 9 - a - b, (v) => k = v),
-                counter(
-                  'Bébés',
-                  'Sur les genoux',
-                  b,
-                  0,
-                  (9 - a - k).clamp(0, a).toInt(),
-                  (v) => b = v,
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    'Tarifs fictifs · enfant 75 %, bébé 10 %. Un bébé par adulte.',
-                  ),
-                ),
-              ] else
-                const Text('Cette API accepte uniquement les adultes.'),
+              const Text('Les réservations sont ouvertes aux adultes.'),
               action('Confirmer', () => Navigator.pop(ctx, true)),
             ],
           );
@@ -252,39 +233,20 @@ class _SearchFormState extends State<SearchForm> {
     if (ok == true && mounted)
       setState(() {
         adults = a;
-        children = k;
-        infants = b;
+
       });
   }
 
   Future<void> search(Json leg) async {
-    final multi = mode == 2 && Api.offline;
-    if (multi) {
-      for (int i = 1; i < legs.length; i++) {
-        if (legs[i]['departure'].toString().compareTo(
-              legs[i - 1]['departure'],
-            ) <=
-            0) {
-          note(
-            context,
-            'Choisissez une date ultérieure pour le trajet ${i + 1}.',
-          );
-          return;
-        }
-      }
+    if (leg['origin'] == '' || leg['destination'] == '' || leg['departure'] == '' || (mode == 1 && back == null)) {
+      note(context, 'Renseignez les aéroports et les dates du voyage.');
+      return;
     }
     final trip = <String, dynamic>{
       ...leg,
       'adults': adults,
       'cabin': business ? 'Business' : 'Economy',
-      'inbound': mode == 1 ? iso(back) : null,
-      if (Api.offline) ...{'children': children, 'infants': infants},
-      if (multi) ...{
-        'legs': [
-          for (final item in legs) {...item},
-        ],
-        'destination': legs.last['destination'],
-      },
+      'inbound': mode == 1 ? iso(back!) : null,
     };
     setState(() {
       recent.removeWhere((e) => e.toString() == trip.toString());
@@ -311,7 +273,7 @@ class _SearchFormState extends State<SearchForm> {
             leg[key],
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
           ),
-          Text(cities[leg[key]]!, overflow: TextOverflow.ellipsis),
+          Text(cities[leg[key]] ?? (leg[key] == '' ? 'Choisir' : ''), overflow: TextOverflow.ellipsis),
         ],
       ),
     ),
@@ -322,7 +284,7 @@ class _SearchFormState extends State<SearchForm> {
       child: Column(
         children: [
           Text(returning ? 'Retour' : 'Aller'),
-          Text(dateText(returning ? iso(back) : leg['departure'])),
+          Text((returning ? back == null : leg['departure'] == '') ? 'Choisir' : dateText(returning ? iso(back!) : leg['departure'])),
         ],
       ),
     ),
@@ -339,8 +301,8 @@ class _SearchFormState extends State<SearchForm> {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21),
           ),
           const Spacer(),
-          Text(Api.travelport ? 'TEST PP' : 'DÉMO'),
-          if (!Api.autonomous) IconButton.outlined(
+          const Text('Préproduction'),
+          IconButton.outlined(
             tooltip: 'Notifications',
             onPressed: () => go(context, const Inbox()),
             icon: const Icon(Icons.notifications_outlined),
@@ -374,9 +336,7 @@ class _SearchFormState extends State<SearchForm> {
           const Padding(
             padding: EdgeInsets.only(top: 12),
             child: Text(
-              Api.offline
-                  ? 'Un seul dossier fictif pour tous les trajets. Un vol par jour.'
-                  : 'Recherches séparées par trajet. Aucun billet combiné.',
+              'Recherches séparées par trajet. Aucun billet combiné.',
             ),
           ),
         for (final leg in legs.take(mode == 2 ? legs.length : 1)) ...[
@@ -416,7 +376,7 @@ class _SearchFormState extends State<SearchForm> {
               if (mode == 1) dateButton(leg, true),
             ],
           ),
-          if (mode == 2 && !Api.offline)
+          if (mode == 2)
             OutlinedButton(
               onPressed: () => search(leg),
               child: Text('Chercher ${routeName(leg)}'),
@@ -458,14 +418,12 @@ class _SearchFormState extends State<SearchForm> {
               onPressed: passengers,
               icon: const Icon(Icons.person_outline),
               label: Text(
-                children + infants > 0
-                    ? '${adults + children + infants} passagers'
-                    : '$adults adulte${adults > 1 ? "s" : ""}',
+                '$adults adulte${adults > 1 ? "s" : ""}',
               ),
             ),
           ],
         ),
-        if (mode != 2 || Api.offline)
+        if (mode != 2)
           action('Rechercher un vol', () => search(legs.first)),
       ]),
       Row(
@@ -485,25 +443,6 @@ class _SearchFormState extends State<SearchForm> {
       if (recent.isEmpty) ...[
         const Text(
           'Choisissez une destination pour préparer votre première recherche.',
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final id in [
-              'NBO',
-              'KGL',
-              'JNB',
-              'ABJ',
-            ].where((x) => x != legs.first['origin']))
-              ActionChip(
-                avatar: const Icon(Icons.flight_takeoff, size: 16),
-                label: Text(cities[id]!),
-                onPressed: () => setState(() {
-                  mode = 0;
-                  legs.first['destination'] = id;
-                }),
-              ),
-          ],
         ),
       ],
       for (final t in recent)

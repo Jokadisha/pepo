@@ -14,7 +14,7 @@ class _ResultsState extends State<Results> {
   RangeValues hours = const RangeValues(0, 24);
   String sort = 'Départ', carrier = 'Toutes';
   Future<dynamic> fetch() => Api.call(
-    Api.travelport ? 'flights/travelport/search' : 'flights/search',
+    'flights/travelport/search',
     trip,
   );
   void reload() => setState(() {
@@ -29,7 +29,7 @@ class _ResultsState extends State<Results> {
       : o['outbound'];
   String airline(Json o) => Api.travelport
       ? segments(o, 'outbound').first['flight'].toString().substring(0, 2)
-      : 'Démo';
+      : '';
   void filters(List<Json> rows) {
     sheet<void>(
       context,
@@ -100,7 +100,7 @@ class _ResultsState extends State<Results> {
                   ),
                 ),
             if (Api.autonomous && offer['offer_id'] != null)
-              const Text('Voyageurs fictifs uniquement · Aucun billet émis')
+              const Text('Le prix sera vérifié après la saisie des voyageurs.')
             else
               const Text('Offre de préproduction en consultation uniquement.'),
           ] else ...[
@@ -108,18 +108,12 @@ class _ResultsState extends State<Results> {
           ],
           title('Total · ${offer["total"]} ${offer["currency"]}'),
           if (Api.autonomous && offer['offer_id'] != null)
-            action('Vérifier le prix', () => Navigator.pop(context, true)),
-          if (!Api.travelport)
-            action('Choisir ce vol', () => Navigator.pop(context, true)),
+            action('Ajouter les passagers', () => Navigator.pop(context, true)),
         ],
       ),
     ).then((ok) {
       if (!mounted || ok != true) return;
-      if (Api.autonomous) {
-        go(context, PpReview(trip, offer));
-      } else {
-        go(context, Checkout(trip, offer));
-      }
+      go(context, Checkout(trip, offer));
     });
   }
 
@@ -222,11 +216,7 @@ class _ResultsState extends State<Results> {
                 ),
               ],
             ),
-            Text(
-              Api.travelport
-                  ? 'Préproduction · Prix indicatifs'
-                  : 'Simulation · Prix pour tous les passagers',
-            ),
+            const Text('Préproduction · Prix indicatifs'),
             if (visible.isEmpty) ...[
               title('Aucun vol pour ces critères.'),
               OutlinedButton(
