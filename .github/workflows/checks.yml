@@ -8,6 +8,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash infrastructure/vps/smoke.sh
+  search-client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: cd infrastructure/vps && dart analyze search.dart && bash test-client.sh
   api:
     runs-on: ubuntu-latest
     steps:
