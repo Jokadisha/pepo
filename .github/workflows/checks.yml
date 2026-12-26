@@ -59,6 +59,27 @@ jobs:
           name: parcours-mobile
           path: apps/mobile/build/previews/*.png
           if-no-files-found: error
+  windows-script:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          function ssh { if ($args[0] -eq '-G') { 'hostname 127.0.0.1' } else { 'dGVzdA==' } }
+          function dart { $global:LASTEXITCODE = 0 }
+          function flutter {
+            $global:LASTEXITCODE = 0
+            if ($args[0] -eq 'build') {
+              if ($args -notcontains "--$expected") { throw 'Wrong build mode' }
+              if ($args -notcontains '--dart-define=MPEPO_PRIVATE=true') { throw 'Missing private mode' }
+              if ($expected -eq 'release' -and $env:GRADLE_OPTS -notmatch 'org.gradle.java.home') { throw 'No JDK override' }
+            }
+          }
+          $global:LASTEXITCODE = 0
+          $expected = 'debug'
+          ./infrastructure/vps/mobile.ps1 -BuildOnly -DebugApk
+          $expected = 'release'
+          ./infrastructure/vps/mobile.ps1 -BuildOnly
   apk:
     runs-on: ubuntu-latest
     defaults:
@@ -69,7 +90,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
