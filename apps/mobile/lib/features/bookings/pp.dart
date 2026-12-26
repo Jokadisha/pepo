@@ -68,6 +68,14 @@ class _PrivateHomeState extends State<PrivateHome> {
       setState(() => message = 'Vérifiez votre e-mail et votre mot de passe (12 à 128 caractères)${signup ? ' ainsi que sa confirmation' : ''}.');
       return;
     }
+    if (!unlocked) {
+      if (code.text.trim().isEmpty) {
+        setState(() => message = 'Saisissez le code privé pour activer le téléphone.');
+        return;
+      }
+      await connect();
+      if (!mounted || !unlocked || active || message != null) return;
+    }
     setState(() {busy = true; message = null;});
     try {
       final result = await Api.call(signup ? 'account/register' : 'account/login',
@@ -92,7 +100,7 @@ class _PrivateHomeState extends State<PrivateHome> {
 
   @override
   Widget build(BuildContext context) {
-    if (unlocked && !active) return page('Mpepo', [
+    if (!active) return page('Mpepo', [
       const SizedBox(height: 28),
       const Icon(Icons.flight_takeoff_rounded, size: 64, color: purple),
       title(signup ? 'Créer mon compte' : 'Bienvenue à bord'),
@@ -108,24 +116,17 @@ class _PrivateHomeState extends State<PrivateHome> {
         TextField(controller: repeat, enabled: !busy, obscureText: true, autocorrect: false, enableSuggestions: false,
           decoration: const InputDecoration(labelText: 'Confirmer le mot de passe')),
       ],
+      if (!unlocked && !busy) ...[
+        const SizedBox(height: 16),
+        TextField(controller: code, obscureText: true, autocorrect: false, enableSuggestions: false,
+          decoration: const InputDecoration(labelText: 'Code privé', helperText: 'Activation initiale de ce téléphone')),
+      ],
       if (message != null) Text(message!),
       const SizedBox(height: 22),
       action(busy ? 'Connexion…' : signup ? 'Créer mon compte' : 'Se connecter', busy ? null : submit),
       TextButton(onPressed: busy ? null : () => setState(() {
         signup = !signup; password.clear(); repeat.clear(); message = null; hidden = true;
       }), child: Text(signup ? 'Déjà inscrit ? Se connecter' : 'Créer un compte')),
-    ]);
-    if (!active) return page('Mpepo · Accès privé', [
-      const SizedBox(height: 42),
-      const Icon(Icons.lock_outline, color: purple, size: 60),
-      title('Connecter ce téléphone'),
-      const Text('Travelport en préproduction. Utilisez le code privé affiché par le serveur Mpepo.'),
-      const SizedBox(height: 20),
-      TextField(controller: code, obscureText: true, autocorrect: false,
-        enableSuggestions: false, enabled: !busy, decoration: const InputDecoration(labelText: 'Code privé')),
-      if (message != null) Text(message!),
-      const SizedBox(height: 16),
-      action(busy ? 'Connexion…' : 'Se connecter', busy ? null : connect),
     ]);
     return const Home();
   }

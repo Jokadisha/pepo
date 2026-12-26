@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'dart:io';
@@ -55,6 +56,39 @@ void main() {
       image.dispose();
     });
   }
+
+  testWidgets('Première ouverture et inscription privée', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    t.view.physicalSize = const Size(360, 780);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    const root = RepaintBoundary(key: ValueKey('screen'), child: Mpepo());
+    await t.pumpWidget(root);
+    await t.pump();
+    expect(find.text('Mpepo'), findsOneWidget);
+    await capture(t, 'ouverture');
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(find.text('Passer'), findsOneWidget);
+    await capture(t, 'bienvenue');
+    await t.tap(find.text('Passer'));
+    await t.pumpAndSettle();
+    expect(find.text('Se connecter'), findsOneWidget);
+    await capture(t, 'connexion');
+    await t.tap(find.text('Créer un compte'));
+    await t.pumpAndSettle();
+    expect(find.text('Confirmer le mot de passe'), findsOneWidget);
+    await capture(t, 'inscription');
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(root);
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(find.text('Passer'), findsNothing);
+    expect(find.text('Se connecter'), findsOneWidget);
+  }, skip: !const bool.fromEnvironment('MPEPO_PRIVATE'));
 
   testWidgets('Accueil vide et navigation complète', (t) async {
     FlutterSecureStorage.setMockInitialValues({});
