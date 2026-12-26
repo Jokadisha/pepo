@@ -23,20 +23,25 @@ class _HomeState extends State<Home> {
       ),
     ),
     bottomNavigationBar: NavigationBar(
+      backgroundColor: Colors.white,
+      indicatorColor: const Color(0xfff1e5ff),
       selectedIndex: tab,
       onDestinationSelected: (i) => setState(() => tab = i),
       destinations: const [
         NavigationDestination(
           icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home, color: purple),
           label: 'Accueil',
         ),
         NavigationDestination(
           icon: Icon(Icons.confirmation_number_outlined),
+          selectedIcon: Icon(Icons.confirmation_number, color: purple),
           label: 'Billets',
         ),
-        NavigationDestination(icon: Icon(Icons.support_agent), label: 'Aide'),
+        NavigationDestination(icon: Icon(Icons.support_agent), selectedIcon: Icon(Icons.support_agent, color: purple), label: 'Aide'),
         NavigationDestination(
           icon: Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person, color: purple),
           label: 'Profil',
         ),
       ],
@@ -269,11 +274,14 @@ class _SearchFormState extends State<SearchForm> {
             key == 'origin' ? 'Départ' : 'Arrivée',
             style: Theme.of(context).textTheme.labelMedium,
           ),
-          Text(
-            leg[key],
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
-          ),
-          Text(cities[leg[key]] ?? (leg[key] == '' ? 'Choisir' : ''), overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 6),
+          if (leg[key] == '')
+            const Text('Choisir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))
+          else ...[
+            Text(leg[key], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 25)),
+            if (cities.containsKey(leg[key]))
+              Text(cities[leg[key]]!, overflow: TextOverflow.ellipsis),
+          ],
         ],
       ),
     ),
@@ -363,7 +371,7 @@ class _SearchFormState extends State<SearchForm> {
                   leg['origin'] = leg['destination'];
                   leg['destination'] = old;
                 }),
-                icon: const Icon(Icons.swap_horiz),
+                icon: const Icon(Icons.swap_horiz, color: purple),
               ),
               city(leg, 'destination'),
             ],
@@ -379,7 +387,7 @@ class _SearchFormState extends State<SearchForm> {
           if (mode == 2)
             OutlinedButton(
               onPressed: () => search(leg),
-              child: Text('Chercher ${routeName(leg)}'),
+              child: Text(leg['origin'] == '' || leg['destination'] == '' ? 'Rechercher ce trajet' : 'Chercher ${routeName(leg)}'),
             ),
           const Divider(),
         ],

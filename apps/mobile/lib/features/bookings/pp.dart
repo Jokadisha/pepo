@@ -99,7 +99,7 @@ class _PpReviewState extends State<PpReview> {
   Widget build(BuildContext context) => FutureBuilder<dynamic>(
     future: quote, builder: (context, snap) {
       final q = snap.data;
-      return page('Vérifier la réservation', [
+      return PopScope(canPop: !sent, child: page('Vérifier la réservation', [
         title(routeName(widget.trip)), Text(detail(widget.trip)),
         for (final leg in ['outbound', 'inbound'])
           for (final s in widget.offer[leg])
@@ -119,7 +119,7 @@ class _PpReviewState extends State<PpReview> {
           action(sent ? 'Création en cours…' : 'Confirmer la réservation',
             sent ? null : () => reserve(q as Json)),
         ],
-      ]);
+      ]));
     });
 }
 

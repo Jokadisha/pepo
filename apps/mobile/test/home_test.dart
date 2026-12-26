@@ -63,7 +63,7 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     await t.pumpWidget(RepaintBoundary(key: const ValueKey('screen'),
-      child: MaterialApp(theme: const Mpepo().theme(false), home: const Home())));
+      child: MaterialApp(debugShowCheckedModeBanner: false, theme: const Mpepo().theme(false), home: const Home())));
     await t.pumpAndSettle();
     for (final label in ['Accueil', 'Billets', 'Aide', 'Profil']) {
       expect(find.text(label), findsOneWidget);
@@ -85,10 +85,16 @@ void main() {
   });
 
   testWidgets('Deux passagers sans données préremplies', (t) async {
-    await t.pumpWidget(const MaterialApp(home: Checkout({
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(RepaintBoundary(key: const ValueKey('screen'), child: MaterialApp(
+      debugShowCheckedModeBanner: false, theme: const Mpepo().theme(false), home: const Checkout({
       'origin':'FIH','destination':'FBM','adults':2,'departure':'2030-01-01'
-    }, {})));
+    }, {}))));
     await t.pumpAndSettle();
+    await capture(t, 'voyageurs');
     expect(find.byType(TextFormField), findsNWidgets(7));
     for (final field in t.widgetList<TextField>(find.byType(TextField))) {
       expect(field.controller!.text, isEmpty);
@@ -97,5 +103,18 @@ void main() {
     await t.tap(find.text('Vérifier le prix'));
     await t.pumpAndSettle();
     expect(find.textContaining('Prénoms requis'), findsNWidgets(2));
+  });
+
+  testWidgets('Aucune notification inventée en l’absence d’événements', (t) async {
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      historyContent(context, [{'status':'held'}], true, () {})))));
+    expect(find.text('Aucune notification'), findsOneWidget);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      historyContent(context, [{
+        'locator': 'PP1234',
+        'events': [{'status':'cancelled','at':'2026-01-01T12:00:00Z'}]
+      }], true, () {})))));
+    expect(find.text('Réservation annulée'), findsOneWidget);
+    expect(find.text('PNR · PP1234'), findsOneWidget);
   });
 }
