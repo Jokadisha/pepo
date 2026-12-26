@@ -1,4 +1,4 @@
-"""Single-operator HTTPS sandbox. Only GDS search, price and unpaid holds."""
+"""Account-scoped HTTPS sandbox. Only GDS search, price and unpaid holds."""
 import json
 import os
 import secrets
@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.core.store import identity, store
 from app.features.flights import holds, travelport
 from app.main import lifespan
+from app.features.accounts.private import owner, router
 
 PREFIX = "/v1/flights/travelport"
 
@@ -27,7 +28,7 @@ def create(token: str):
 
     @api.get(PREFIX + "/capabilities")
     def capabilities():
-        return {"manual_passengers": True}
+        return {"manual_passengers": True, "accounts": True}
 
     @api.middleware("http")
     async def guard(request: Request, call_next):
@@ -42,8 +43,7 @@ def create(token: str):
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    def owner():
-        return "mpepo-private-pp"
+    api.include_router(router)
 
     api.dependency_overrides[identity] = owner
     api.dependency_overrides[holds.operator] = owner

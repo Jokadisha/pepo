@@ -7,6 +7,13 @@ from app.core.store import store
 from app.features.flights.holds import namespace
 
 
+def account(client, name="first"):
+    data = {"email": name+"@example.org", "password": "random-password-123"}
+    response = client.post("/v1/account/register", json=data).json()
+    client.headers["X-Mpepo-Session"] = response["session"]
+    return response["uid"]
+
+
 def test_mobile_scope():
     token = "x"*40
     with TestClient(create(token)) as client:
@@ -14,12 +21,22 @@ def test_mobile_scope():
             assert client.get(path).status_code == 401
         client.headers["Authorization"] = "Bearer "+token
         assert client.get("/health").json()["environment"]=="travelport_pp"
+        assert client.get(PREFIX+"/holds").status_code == 401
+        uid = account(client)
         for path in ("/docs","/v1/bookings",PREFIX+"/check",PREFIX+"/holds/"+str(uuid4())+"/card"):
             assert client.post(path,json={}).status_code==404
         assert client.post(PREFIX+"/holds",json={"quote_id":str(uuid4())}).status_code==422
         assert client.post(PREFIX+"/search",json={"q":"x"*9000}).status_code==413
-        store().change(namespace("mpepo-private-pp"),"q",lambda _:{"id":"q","session":"hidden","attempt":"hidden"})
+        store().change(namespace(uid),"q",lambda _:{"id":"q","session":"hidden","attempt":"hidden"})
         assert client.get(PREFIX+"/holds").json()==[{"id":"q"}]
+        account(client, "second")
+        assert client.get(PREFIX+"/holds").json()==[]
+        assert client.post("/v1/account/logout").status_code==200
+        assert client.get(PREFIX+"/holds").status_code==401
+        data = {"email":"first@example.org", "password":"random-password-123"}
+        assert client.post("/v1/account/register",json=data).status_code==409
+        assert client.post("/v1/account/login",json=dict(data,password="wrong-password")).status_code==401
+        assert client.post("/v1/account/login",json=data).json()["uid"]==uid
 
 
 def test_pnr_flow(monkeypatch):
@@ -53,7 +70,7 @@ def test_pnr_flow(monkeypatch):
         provider = api.state.travelport
         monkeypatch.setattr(provider, "request", upstream)
         original = {"currency": "USD", "total": "260", "outbound": [{"flight":"XX1"}], "inbound":[]}
-        key = provider.remember("mpepo-private-pp", "offer", (("catalog", [("o", "p")]), original, 1))
+        key = provider.remember(account(client), "offer", (("catalog", [("o", "p")]), original, 1))
         price = client.post(PREFIX + "/price", json={"offer_id":key}).json()
         assert price["changed"] and Decimal(price["total"]) == 270
         assert ("POST", BOOK+"wb") not in calls

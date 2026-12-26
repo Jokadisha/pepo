@@ -85,7 +85,15 @@ class _ProfileState extends State<Profile> {
       link(Icons.headset_mic_outlined, 'Assistance', const Help()),
     ]),
     OutlinedButton(onPressed: () async {
-      await Api.vault.delete(key: Api.key);
+      if (Api.autonomous) {
+        try {
+          await Api.call('account/logout', {});
+        } catch (_) {
+          if (context.mounted) note(context, 'Session fermée sur cet appareil uniquement.');
+        }
+        await Api.vault.delete(key: Api.sessionKey);
+        Api.uid = '';
+      }
       if (Api.firebase) await FirebaseAuth.instance.signOut();
       if (context.mounted) Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const Start()), (_) => false);
@@ -94,7 +102,7 @@ class _ProfileState extends State<Profile> {
 }
 
 const localVault = FlutterSecureStorage();
-String localKey(String key) => 'mpepo.travelport.${Api.firebase ? FirebaseAuth.instance.currentUser!.uid : Api.base}.$key';
+String localKey(String key) => 'mpepo.travelport.${Api.firebase ? FirebaseAuth.instance.currentUser!.uid : Api.base}.${Api.uid}.$key';
 
 const documentTypes = {
   'passport': 'Passeport',

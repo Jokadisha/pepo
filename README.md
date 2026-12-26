@@ -6,4 +6,4 @@ Application Flutter et API Python pour la recherche et la réservation en prépr
 - [Infrastructure VPS](infrastructure/vps)
 - [Code des opérations Travelport](backend/app/features/flights)
 
-Les anciens parcours avec génération de prix, points et paiements locaux sont réservés aux tests automatisés. Les données du service privé restent dans le volume du serveur Mpepo. Les personnes qui disposent du même code opérateur voient les mêmes dossiers.
+Les anciens parcours avec génération de prix, points et paiements locaux sont réservés aux tests automatisés. Les données du service privé restent dans le volume du serveur Mpepo. Les réservations sont isolées par compte après activation du téléphone.

@@ -20,12 +20,12 @@ class _StartState extends State<Start> {
       if (Api.firebase && Firebase.apps.isEmpty) await Firebase.initializeApp();
       final prefs = await SharedPreferences.getInstance();
       dark.value = false;
-      await Future<void>.delayed(const Duration(milliseconds: 850));
+      await Future<void>.delayed(const Duration(milliseconds: 1350));
       if (mounted)
         setState(
           () => step = Api.firebase && FirebaseAuth.instance.currentUser != null
               ? 4
-              : prefs.getBool('seen') == true
+              : prefs.getBool('onboarding.travelport.v1') == true
               ? 3
               : 0,
         );
@@ -39,7 +39,7 @@ class _StartState extends State<Start> {
       setState(() => step = step + 1);
       return;
     }
-    SharedPreferences.getInstance().then((p) => p.setBool('seen', true));
+    SharedPreferences.getInstance().then((p) => p.setBool('onboarding.travelport.v1', true));
     setState(() => step = Api.autonomous ? 3 : 4);
   }
 
@@ -58,17 +58,18 @@ class _StartState extends State<Start> {
     if (step == 3) return Welcome(enter);
     if (step < 0)
       return const Scaffold(
+        backgroundColor: purple,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.send_rounded, size: 78, color: purple),
+              Icon(Icons.flight_takeoff_rounded, size: 78, color: Colors.white),
               Text(
                 'Mpepo',
-                style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 40, color: Colors.white, fontWeight: FontWeight.bold),
               ),
               SizedBox(height: 42),
-              CircularProgressIndicator(),
+              SizedBox.square(dimension: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
             ],
           ),
         ),
@@ -107,7 +108,7 @@ class _StartState extends State<Start> {
                       child: FilledButton.tonal(
                         onPressed: () {
                           if (Api.autonomous) {
-                            SharedPreferences.getInstance().then((p) => p.setBool('seen', true));
+                            SharedPreferences.getInstance().then((p) => p.setBool('onboarding.travelport.v1', true));
                           }
                           setState(() => step = 3);
                         },

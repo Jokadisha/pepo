@@ -9,7 +9,10 @@ class PrivateHome extends StatefulWidget {
 }
 
 class _PrivateHomeState extends State<PrivateHome> {
-  bool busy = true, active = false;
+  bool busy = true, active = false, unlocked = false, signup = false, hidden = true;
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final repeat = TextEditingController();
 
   String? message;
   final code = TextEditingController();
@@ -20,6 +23,9 @@ class _PrivateHomeState extends State<PrivateHome> {
   }
   @override
   void dispose() {
+    email.dispose();
+    password.dispose();
+    repeat.dispose();
     code.dispose();
     super.dispose();
   }
@@ -34,7 +40,16 @@ class _PrivateHomeState extends State<PrivateHome> {
       }
       if (await Api.vault.read(key: Api.key) == null) return;
       final capabilities = await Api.call('$_pp/capabilities');
-      if (capabilities['manual_passengers'] != true) throw ApiError(404);
+      if (capabilities['accounts'] != true) throw ApiError(404);
+      unlocked = true;
+      if (await Api.vault.read(key: Api.sessionKey) == null) return;
+      try {
+        Api.uid = (await Api.call('account/session'))['uid'];
+      } on ApiError catch (e) {
+        if (e.code != 401) rethrow;
+        await Api.vault.delete(key: Api.sessionKey);
+        return;
+      }
       if (mounted) setState(() => active = true);
     } catch (e) {
       if (mounted) setState(() => message = e is ApiError && e.code == 401
@@ -45,8 +60,61 @@ class _PrivateHomeState extends State<PrivateHome> {
       if (mounted) setState(() => busy = false);
     }
   }
+  Future<void> submit() async {
+    if (busy) return;
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.text.trim()) ||
+        password.text.length < 12 || password.text.length > 128 ||
+        (signup && password.text != repeat.text)) {
+      setState(() => message = 'Vérifiez votre e-mail et votre mot de passe (12 à 128 caractères)${signup ? ' ainsi que sa confirmation' : ''}.');
+      return;
+    }
+    setState(() {busy = true; message = null;});
+    try {
+      final result = await Api.call(signup ? 'account/register' : 'account/login',
+        {'email':email.text.trim(), 'password':password.text});
+      await Api.vault.write(key: Api.sessionKey, value: result['session']);
+      if (!mounted) return;
+      Api.uid = result['uid'];
+      password.clear();
+      repeat.clear();
+      setState(() => active = true);
+    } catch (e) {
+      if (mounted) setState(() => message = switch(e) {
+        ApiError(code:401) => 'Adresse ou mot de passe incorrect.',
+        ApiError(code:409) => 'Adresse déjà utilisée. Connectez-vous.',
+        ApiError(code:429) => 'Veuillez patienter une minute avant de réessayer.',
+        _ => 'Connexion impossible. Vérifiez votre réseau.',
+      });
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (unlocked && !active) return page('Mpepo', [
+      const SizedBox(height: 28),
+      const Icon(Icons.flight_takeoff_rounded, size: 64, color: purple),
+      title(signup ? 'Créer mon compte' : 'Bienvenue à bord'),
+      TextField(controller: email, enabled: !busy, autocorrect: false, keyboardType: TextInputType.emailAddress,
+        decoration: const InputDecoration(labelText: 'Adresse e-mail')),
+      const SizedBox(height: 16),
+      TextField(controller: password, enabled: !busy, obscureText: hidden, autocorrect: false, enableSuggestions: false,
+        decoration: InputDecoration(labelText: 'Mot de passe', helperText: signup ? '12 à 128 caractères' : null,
+          suffixIcon: IconButton(onPressed: () => setState(() => hidden = !hidden),
+            icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
+      if (signup) ...[
+        const SizedBox(height: 16),
+        TextField(controller: repeat, enabled: !busy, obscureText: true, autocorrect: false, enableSuggestions: false,
+          decoration: const InputDecoration(labelText: 'Confirmer le mot de passe')),
+      ],
+      if (message != null) Text(message!),
+      const SizedBox(height: 22),
+      action(busy ? 'Connexion…' : signup ? 'Créer mon compte' : 'Se connecter', busy ? null : submit),
+      TextButton(onPressed: busy ? null : () => setState(() {
+        signup = !signup; password.clear(); repeat.clear(); message = null; hidden = true;
+      }), child: Text(signup ? 'Déjà inscrit ? Se connecter' : 'Créer un compte')),
+    ]);
     if (!active) return page('Mpepo · Accès privé', [
       const SizedBox(height: 42),
       const Icon(Icons.lock_outline, color: purple, size: 60),

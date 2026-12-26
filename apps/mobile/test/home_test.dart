@@ -70,7 +70,16 @@ void main() {
     }
     expect(find.byTooltip('Notifications'), findsOneWidget);
     expect(find.text('FIH'), findsNothing);
+    for (final text in ['Ville de départ','Ville d’arrivée','Aller simple','Aller - Retour','Multi - Ville','Découverte','Points Mpepo']) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.text('Préproduction'), findsNothing);
     await capture(t, 'accueil');
+    await t.ensureVisible(find.text('Points Mpepo'));
+    await t.pumpAndSettle();
+    await capture(t, 'decouverte');
+    await t.ensureVisible(find.text(' Mpepo'));
+    await t.pumpAndSettle();
     await t.tap(find.text('1 adulte'));
     await t.pumpAndSettle();
     await capture(t, 'passagers');

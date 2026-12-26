@@ -62,6 +62,12 @@ class _SearchFormState extends State<SearchForm> {
   DateTime? back;
   final legs = <Json>[];
   final recent = <Json>[];
+  final formKey = GlobalKey();
+  static const destinations = [
+    (name: 'Chutes de Zongo', country: 'RDC', code: 'FIH', description: 'Depuis Kinshasa, partez à la découverte des cascades du Kongo Central.', author: 'Justina Magdalena', license: '4.0', source: 'Zongo_falls_DR_Congo.jpg'),
+    (name: 'Grand-Bassam', country: 'Côte d’Ivoire', code: 'ABJ', description: 'Après votre arrivée à Abidjan, rejoignez les plages de Grand-Bassam au bord de l’Atlantique.', author: 'Nova3web', license: '2.0', source: 'Grand-Bassam-Plage.jpg'),
+    (name: 'Parc d’Amboseli', country: 'Kenya', code: 'NBO', description: 'Depuis Nairobi, poursuivez votre voyage vers les plaines d’Amboseli pour observer les éléphants.', author: 'Action4ifaw', license: '4.0', source: 'Elephants_in_Amboseli_Kenya.jpg'),
+  ];
   @override
   void initState() {
     super.initState();
@@ -271,13 +277,11 @@ class _SearchFormState extends State<SearchForm> {
             : CrossAxisAlignment.end,
         children: [
           Text(
-            key == 'origin' ? 'Départ' : 'Arrivée',
+            key == 'origin' ? 'Ville de départ' : 'Ville d’arrivée',
             style: Theme.of(context).textTheme.labelMedium,
           ),
           const SizedBox(height: 6),
-          if (leg[key] == '')
-            const Text('Choisir', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))
-          else ...[
+          if (leg[key] != '') ...[
             Text(leg[key], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 25)),
             if (cities.containsKey(leg[key]))
               Text(cities[leg[key]]!, overflow: TextOverflow.ellipsis),
@@ -292,15 +296,15 @@ class _SearchFormState extends State<SearchForm> {
       child: Column(
         children: [
           Text(returning ? 'Retour' : 'Aller'),
-          Text((returning ? back == null : leg['departure'] == '') ? 'Choisir' : dateText(returning ? iso(back!) : leg['departure'])),
+          Text((returning ? back == null : leg['departure'] == '') ? 'Date' : dateText(returning ? iso(back!) : leg['departure'])),
         ],
       ),
     ),
   );
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(16),
-    children: [
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(
         children: [
           const Icon(Icons.send_rounded, color: purple),
@@ -309,7 +313,7 @@ class _SearchFormState extends State<SearchForm> {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21),
           ),
           const Spacer(),
-          const Text('Préproduction'),
+
           IconButton.outlined(
             tooltip: 'Notifications',
             onPressed: () => go(context, const Inbox()),
@@ -325,14 +329,16 @@ class _SearchFormState extends State<SearchForm> {
         ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 14),
-      panel([
+      KeyedSubtree(key: formKey, child: panel([
         SegmentedButton<int>(
           showSelectedIcon: false,
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          style: const ButtonStyle(visualDensity: VisualDensity.compact,
+            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 3)),
+            textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
           segments: const [
-            ButtonSegment(value: 0, label: Text('Aller')),
-            ButtonSegment(value: 1, label: Text('A/R')),
-            ButtonSegment(value: 2, label: Text('Multiville')),
+            ButtonSegment(value: 0, label: Text('Aller simple', textAlign: TextAlign.center)),
+            ButtonSegment(value: 1, label: Text('Aller - Retour', textAlign: TextAlign.center)),
+            ButtonSegment(value: 2, label: Text('Multi - Ville', textAlign: TextAlign.center)),
           ],
           selected: {mode},
           onSelectionChanged: (s) => setState(() {
@@ -433,7 +439,7 @@ class _SearchFormState extends State<SearchForm> {
         ),
         if (mode != 2)
           action('Rechercher un vol', () => search(legs.first)),
-      ]),
+      ])),
       Row(
         children: [
           Expanded(child: title('Recherches récentes')),
@@ -462,6 +468,62 @@ class _SearchFormState extends State<SearchForm> {
             onTap: () => go(context, Results(t)),
           ),
         ),
-    ],
+      title('Découverte'),
+      SizedBox(height: 206, child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: destinations.length,
+        separatorBuilder: (_, index) => const SizedBox(width: 14),
+        itemBuilder: (context, i) {
+          final place = destinations[i];
+          final photo = 'assets/discover$i.jpg';
+          return SizedBox(width: 260, child: Material(
+            borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias,
+            child: Ink.image(image: AssetImage(photo), fit: BoxFit.cover,
+              child: InkWell(onTap: () => sheet<void>(context, place.name, Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.asset(photo)),
+                  title(place.country),
+                  Text(place.description),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://commons.wikimedia.org/wiki/File:${place.source}')),
+                    child: Text('Photo recadrée · ${place.author} · CC BY-SA ${place.license}')),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by-sa/${place.license}/')),
+                    child: const Text('Licence de la photo')),
+                  action('Arriver à ${cities[place.code]}', () {
+                    Navigator.pop(context);
+                    setState(() {
+                      if (legs.first['origin'] == place.code) legs.first['origin'] = '';
+                      legs.first['destination'] = place.code;
+                    });
+                    Scrollable.ensureVisible(formKey.currentContext!, duration: const Duration(milliseconds: 400));
+                  }),
+                ],
+              )), child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xcc120827)])),
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(place.country, style: const TextStyle(color: Colors.white)),
+                  Text(place.name, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+                ]),
+              )),
+            ),
+          ));
+        },
+      )),
+      const SizedBox(height: 24),
+      Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(colors: [Color(0xff39086f), purple])),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.stars_rounded, color: Color(0xffffdf85), size: 36),
+          SizedBox(height: 12),
+          Text('Points Mpepo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22)),
+          SizedBox(height: 6),
+          Text('Bientôt, chaque vol éligible effectué avec Mpepo vous rapportera des points. Le programme de fidélité sera disponible prochainement.',
+            style: TextStyle(color: Colors.white, height: 1.45)),
+        ]),
+      ),
+    ]),
   );
 }

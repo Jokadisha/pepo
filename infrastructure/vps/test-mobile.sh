@@ -21,4 +21,4 @@ sudo systemd-socket-activate -l 127.0.0.1:18443 -- /usr/lib/systemd/systemd-sock
 sleep 1
 url=https://127.0.0.1:18443
 test "$(curl --cacert ca.pem -sS -o /dev/null -w '%{http_code}' "$url/health")" = 401
-printf 'Authorization: Bearer %s\n' "$(cat config/operator)" | curl --cacert ca.pem -fsS -H @- "$url/v1/flights/travelport/holds" | grep -F '[]'
+printf 'Authorization: Bearer %s\n' "$(cat config/operator)" | curl --cacert ca.pem -fsS -H @- "$url/v1/flights/travelport/capabilities" | grep -F '"accounts":true'
