@@ -334,7 +334,7 @@ class Travelport:
             changed = currency != original["currency"] or total != Decimal(
                 original["total"]
             )
-            quote_id = self.remember(uid, "quote", (ref, count, total, currency), 180)
+            quote_id = self.remember(uid, "quote", (ref, count, total, currency, original), 180)
             return {
                 "quote_id": quote_id,
                 "total": format(total, "f"),

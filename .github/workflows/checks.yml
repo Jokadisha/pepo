@@ -8,6 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash infrastructure/vps/smoke.sh
+      - run: bash infrastructure/vps/test-mobile.sh
   search-client:
     runs-on: ubuntu-latest
     steps:

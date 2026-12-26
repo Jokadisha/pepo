@@ -196,6 +196,12 @@ class _PpRecordState extends State<PpRecord> {
         const Text('Référence PNR de test'),
         SelectableText(row['locator'], style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 4)),
       ],
+      for (final leg in ['outbound', 'inbound'])
+        for (final s in row[leg] ?? [])
+          ListTile(contentPadding: EdgeInsets.zero,
+            title: Text('${s["flight"]} · ${routeName(s)}'),
+            subtitle: Text('${s["depart"]} – ${s["arrive"]}'.replaceAll('T',' '))),
+      if (row['adults'] != null) Text('Adultes · ${row["adults"]}'),
       if (row['total'] != null) Text('${row["total"]} ${row["currency"]}'),
       const Text('Préproduction · Ne permet pas de voyager'),
     ]),

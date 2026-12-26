@@ -47,7 +47,7 @@ def traveler(index):
 
 def check(provider, uid, key, prepare=None):
     transferred = False
-    ref, count, expected, currency = provider.lookup(uid, "quote", key, consume=True)
+    ref, count, expected, currency, _ = provider.lookup(uid, "quote", key, consume=True)
     try:
         session = provider.request(SESSION, EMPTY)["ReservationResponse"][
             "Reservation"

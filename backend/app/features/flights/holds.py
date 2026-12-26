@@ -107,11 +107,11 @@ def hold(data: CheckRequest, request: Request, uid: str = Depends(operator)):
     previous = store().get(namespace(uid), key)
     if previous:
         return public(previous)
-    provider.lookup(uid, "quote", key)
+    _, adults, _, _, itinerary = provider.lookup(uid, "quote", key)
 
     def execute(row, save):
         def prepare(session, total, unit):
-            save(session=session, total=str(total), currency=unit)
+            save(session=session, total=str(total), currency=unit, adults=adults, outbound=itinerary["outbound"], inbound=itinerary["inbound"])
 
             def commit():
                 result = provider.request(BOOK + session, None)
