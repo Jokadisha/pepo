@@ -19,7 +19,7 @@ class _StartState extends State<Start> {
     try {
       if (Api.firebase && Firebase.apps.isEmpty) await Firebase.initializeApp();
       final prefs = await SharedPreferences.getInstance();
-      dark.value = prefs.getBool('dark') ?? false;
+      dark.value = false;
       await Future<void>.delayed(const Duration(milliseconds: 850));
       if (mounted)
         setState(
@@ -105,7 +105,12 @@ class _StartState extends State<Start> {
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: FilledButton.tonal(
-                        onPressed: () => setState(() => step = 3),
+                        onPressed: () {
+                          if (Api.autonomous) {
+                            SharedPreferences.getInstance().then((p) => p.setBool('seen', true));
+                          }
+                          setState(() => step = 3);
+                        },
                         child: const Text('Passer'),
                       ),
                     ),

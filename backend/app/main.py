@@ -8,13 +8,11 @@ from fastapi.responses import JSONResponse
 
 from app.core.store import Local, store
 from app.features.accounts.routes import router as accounts
-from app.features.bookings.routes import router as bookings
 from app.features.flights.holds import router as holds
-from app.features.flights.routes import router as flights
+from app.features.flights.routes import airports
 from app.features.flights.travelport import Travelport
 from app.features.flights.travelport import router as travelport
 from app.features.flights.workbench import router as workbench
-from app.features.payments.routes import router as payments
 from app.features.payments.travelport import router as cards
 
 
@@ -32,16 +30,15 @@ async def lifespan(app):
 
 
 app = FastAPI(
-    title="Mpepo • Simulation",
+    title="Mpepo • Travelport",
     version="0.4.0",
     lifespan=lifespan,
     description="Travelport en préproduction. Émission de test réservée aux opérateurs habilités.",
 )
+app.get("/v1/airports")(airports)
 for router in (
     accounts,
-    flights,
-    bookings,
-    payments,
+
     travelport,
     workbench,
     holds,
@@ -71,6 +68,6 @@ async def prevent_cache(request: Request, call_next):
 def health():
     return {
         "status": "ok",
-        "simulated": True,
-        "authentication": "local-demo" if isinstance(store(), Local) else "firebase",
+        "environment": "travelport_pp",
+        "authentication": "local" if isinstance(store(), Local) else "firebase",
     }

@@ -74,8 +74,11 @@ void main() {
     await t.tap(find.text('1 adulte'));
     await t.pumpAndSettle();
     await capture(t, 'passagers');
+    await t.tap(find.byTooltip('Ajouter · Adultes'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Confirmer'));
     await t.pumpAndSettle();
+    expect(find.text('2 adultes'), findsOneWidget);
     await t.tap(find.text('Profil'));
     await t.pumpAndSettle();
     await capture(t, 'profil');

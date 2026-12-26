@@ -1,39 +1,22 @@
 # Mpepo mobile
 
-## Essayer la démonstration autonome
+## Mise à jour du service privé existant
 
-Sur Android ARM64, installer l’APK de test issu du job apk. Aucun service externe n’est nécessaire. Utiliser uniquement des identités et photos fictives. Les montants, les sièges, les points, les codes d’invitation et les reçus sont simulés. Aucun débit ni billet de transport.
-
-Dans apps/mobile, avec Flutter 3.50 stable et un appareil Android disponible, exécuter dans PowerShell
+Depuis la racine du dépôt sous Windows, avec le profil SSH mpepo-vps, attendre la fin de toute réservation en cours puis lancer
 
 ```powershell
-dart bootstrap.dart
-flutter pub get
-flutter analyze lib test
-flutter test
-flutter test --dart-define=MPEPO_OFFLINE=true
-flutter run --dart-define=MPEPO_OFFLINE=true
+git switch feature/travelport-sandbox
+git pull --ff-only
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\infrastructure\vps\mobile.ps1 -Update -DebugApk
+adb install -r .\apps\mobile\build\app\outputs\flutter-apk\app-debug.apk
 ```
 
-Le lancement initial crée les dossiers natifs manquants. Le script configure les autorisations de caméra et de galerie iOS, la permission Internet Android et le pictogramme Android. Le thème clair est activé au départ. Profil permet d’activer le thème sombre.
+La mise à jour interrompt brièvement le conteneur mobile, conserve le réseau, les volumes et le certificat puis vérifie les capacités via HTTPS. Le script tente de redémarrer la version précédente si la vérification échoue. Pour reconstruire uniquement le client, remplacer -Update par -BuildOnly. Garder le code opérateur confidentiel.
 
-## Parcours de recette
+## Recette sur téléphone
 
-1. Passer les photos de présentation puis ouvrir la démo. Pour Kinshasa vers Lubumbashi, le premier vol coûte 145 USD par adulte en économie.
-2. Essayer le trajet inverse, puis le mode multiville. La démo accepte de deux à cinq vols à des dates croissantes. Les offres fictives regroupent tous les tronçons sur le même créneau horaire. Un enfant coûte 75 % du tarif adulte et un bébé 10 %. Le total est arrondi au dollar. Neuf voyageurs au maximum avec un bébé par adulte.
-3. Choisir un vol, renseigner des noms fictifs et un siège par voyageur hors nourrissons. Le siège est une préférence identique pour tout le trajet. Les extras sont facturés par adulte.
-4. Choisir Payer plus tard et reprendre le dossier dans Billets, À payer, dans les quinze minutes. Simuler le paiement, exporter le PDF et vérifier les points. Annuler pour vérifier le remboursement simulé et le retrait des points.
-5. Fermer puis rouvrir pour vérifier les dossiers. Profil permet de réinitialiser les données autonomes. Les documents fictifs sont stockés localement via flutter_secure_storage. Ils ne sont pas transmis à l’API. Le sélecteur de photos peut laisser des copies temporaires. Supprimer également les originaux et les caches si nécessaire.
-6. Dans Aide, choisir une question ou préparer une demande. SUPPORT_EMAIL permet de configurer le destinataire de l’application de messagerie. L’utilisateur confirme lui-même l’envoi. Sans destinataire, le texte est copié.
+Débrancher le câble USB et utiliser le réseau mobile. Vérifier que la liste des dossiers est accessible. Saisir deux aéroports ou leurs codes IATA et une date future. Le compteur permet de choisir un à neuf adultes avant la recherche. En multiville chaque trajet fait l’objet d’une recherche distincte.
 
-## Modes connectés
+Sélectionner une offre réservable. Saisir les noms de tous les voyageurs et un contact commun avec indicatif séparé. Utiliser exclusivement les données autorisées par Travelport pour la préproduction. Vérifier le tarif et les noms avant de confirmer. La confirmation peut créer un dossier chez Travelport. Aucun billet utilisable ni paiement.
 
-[Installation du serveur](../../README.md) · [Travelport PP](../../backend/TRAVELPORT.md)
-
-Sans MPEPO_OFFLINE, le frontend utilise FastAPI. Sur Android USB, exécuter adb reverse tcp:8000 tcp:8000 puis flutter run --dart-define=API_URL=http://127.0.0.1:8000. Le serveur local partage un compte. Les méthodes de recherche actuelles acceptent uniquement les adultes. En multiville, les recherches sont séparées. La préférence de siège reste sur l’écran de saisie. L’historique des dossiers, le paiement simulé, les notifications et les points dépendent du serveur.
-
-TRAVELPORT_PP=true sélectionne la consultation GDS sans commande. FIREBASE_AUTH=true active la connexion Firebase et exige une API HTTPS, un projet natif configuré avec FlutterFire et le même projet Firebase côté serveur. GOOGLE_LOGIN=true et APPLE_LOGIN=true affichent les boutons associés si la configuration native et les fournisseurs Firebase sont prêts. Ne placer aucun secret fournisseur dans Flutter. Ces modes connectés désactivent le moteur autonome.
-
-## Livraison
-
-Le workflow GitHub Actions produit les images des tests Flutter et un APK debug pour les essais. Le mode production nécessite une signature de diffusion, une validation sur appareils physiques et les intégrations réelles de billetterie et paiement. Les trois photos proviennent des écrans On Boarding 5, 6 et 4 du kit fourni. Vérifier les droits de diffusion commerciale.
+Ouvrir Billets puis actualiser le dossier pour contrôler la référence. La cloche affiche les changements de statut enregistrés depuis la mise à jour. En cas de statut incertain, contrôler le dossier chez Travelport avant tout nouvel essai. Pour annuler, ouvrir la réservation, confirmer l’annulation puis vérifier son statut.

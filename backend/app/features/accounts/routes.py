@@ -29,7 +29,7 @@ def update(profile: Profile, uid: str = Depends(identity)):
     return store().change(uid, "profile", lambda _: profile.model_dump())
 
 
-@router.get("/rewards")
+
 def rewards(uid: str = Depends(identity)):
     """One demo point per confirmed USD, removed on cancellation."""
     return {"points": store().points(uid), "simulated": True}

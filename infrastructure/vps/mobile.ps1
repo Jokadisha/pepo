@@ -1,4 +1,4 @@
-param([switch]$BuildOnly, [switch]$DebugApk, [string]$Jdk21)
+param([switch]$Update, [switch]$BuildOnly, [switch]$DebugApk, [string]$Jdk21)
 $previousOpts = $env:GRADLE_OPTS
 $ErrorActionPreference = 'Stop'
 $ip = (ssh -G mpepo-vps | Select-String '^hostname ' | Select-Object -First 1).Line.Split(' ')[1]
@@ -7,12 +7,14 @@ $folder = 'mpepo-mobile-' + [guid]::NewGuid().ToString('N')
 $file = Join-Path $env:TEMP "$folder.tar"
 Push-Location (Join-Path $PSScriptRoot '../..')
 try {
+    if ($Update -and $BuildOnly) {throw 'Choisir Update ou BuildOnly'}
+    $operation = if ($Update) {'update'} else {'install'}
     if (!$BuildOnly) {
         git archive --format=tar "--output=$file" HEAD backend infrastructure/vps/mobile.sh infrastructure/vps/certs.sh
         if ($LASTEXITCODE) {throw 'Archive impossible'}
         scp $file "mpepo-vps:$folder.tar"
         if ($LASTEXITCODE) {throw 'Transfert impossible'}
-        ssh -t mpepo-vps "umask 077 && mkdir $folder && tar -xf $folder.tar -C $folder && rm $folder.tar && bash $folder/infrastructure/vps/mobile.sh $ip"
+        ssh -t mpepo-vps "umask 077 && mkdir $folder && tar -xf $folder.tar -C $folder && rm $folder.tar && bash $folder/infrastructure/vps/mobile.sh $ip $operation"
         if ($LASTEXITCODE) {throw 'Installation interrompue. Ne pas relancer sans diagnostic.'}
     }
     $ca = ssh mpepo-vps "base64 -w0 /opt/mpepo-mobile-pp/ca.pem"

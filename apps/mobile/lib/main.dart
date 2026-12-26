@@ -56,22 +56,6 @@ String detail(Json t) => [
     '${t["infants"]} bébé${t["infants"] > 1 ? "s" : ""}',
   cabinName(t),
 ].join(' · ');
-List<Widget> itinerary(Json trip, Json offer) => [
-  for (final leg in trip['legs'] ?? [trip])
-    ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.flight_takeoff),
-      title: Text(routeName(leg)),
-      subtitle: Text('${dateText(leg["departure"])} · ${offer["outbound"]}'),
-    ),
-  if (trip['inbound'] != null)
-    ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.flight_land),
-      title: Text('${trip["destination"]} – ${trip["origin"]}'),
-      subtitle: Text('${dateText(trip["inbound"])} · ${offer["returning"]}'),
-    ),
-];
 Future<T?> go<T>(BuildContext c, Widget page) =>
     Navigator.push<T>(c, MaterialPageRoute<T>(builder: (_) => page));
 void note(BuildContext c, String msg) => ScaffoldMessenger.of(c)
