@@ -41,6 +41,19 @@ void main() {
     );
     await icons.load();
   });
+  Future<void> prepareImages(WidgetTester t, List<String> assets) async {
+    if (!Platform.environment.containsKey('MPEPO_PREVIEWS')) return;
+    await t.pumpWidget(const MaterialApp(home: Scaffold()));
+    final context = t.element(find.byType(Scaffold));
+    await t.runAsync(() async {
+      await Future.wait([
+        for (final name in assets)
+          precacheImage(AssetImage('assets/$name.jpg'), context),
+      ]).timeout(const Duration(seconds: 10));
+    });
+    await t.pump();
+  }
+
   Future<void> capture(WidgetTester t, String name) async {
     if (!Platform.environment.containsKey('MPEPO_PREVIEWS')) return;
     final boundary = t.renderObject<RenderRepaintBoundary>(
@@ -64,6 +77,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
+    await prepareImages(t, ['38']);
     const root = RepaintBoundary(key: ValueKey('screen'), child: Mpepo());
     await t.pumpWidget(root);
     await t.pump();
@@ -96,6 +110,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
+    await prepareImages(t, ['discover0', 'discover1']);
     await t.pumpWidget(RepaintBoundary(key: const ValueKey('screen'),
       child: MaterialApp(debugShowCheckedModeBanner: false, theme: const Mpepo().theme(false), home: const Home())));
     await t.pumpAndSettle();

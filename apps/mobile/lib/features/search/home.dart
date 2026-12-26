@@ -334,7 +334,7 @@ class _SearchFormState extends State<SearchForm> {
           showSelectedIcon: false,
           style: const ButtonStyle(visualDensity: VisualDensity.compact,
             padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 3)),
-            textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+            textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Roboto', fontSize: 12, fontWeight: FontWeight.w600))),
           segments: const [
             ButtonSegment(value: 0, label: Text('Aller simple', textAlign: TextAlign.center)),
             ButtonSegment(value: 1, label: Text('Aller - Retour', textAlign: TextAlign.center)),
