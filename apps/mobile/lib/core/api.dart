@@ -11,7 +11,7 @@ class Api {
   static const autonomous = bool.fromEnvironment('MPEPO_PRIVATE');
   static const ca = String.fromEnvironment('MPEPO_CA');
   static const vault = FlutterSecureStorage();
-  static const key = 'mpepo.private.operator.v1';
+  static String? session;
   static const sessionKey = 'mpepo.account.session.v1';
   static String uid = '';
   static const travelport = autonomous || bool.fromEnvironment('TRAVELPORT_PP');
@@ -31,11 +31,10 @@ class Api {
       if (uri.scheme != 'https' || ca.isEmpty || uri.port != 18443 || firebase) {
         throw StateError('Configuration HTTPS invalide');
       }
-      final token = await vault.read(key: key);
-      if (token == null) throw ApiError(401);
-      request.headers['Authorization'] = 'Bearer $token';
-      final session = await vault.read(key: sessionKey);
-      if (session != null) request.headers['X-Mpepo-Session'] = session;
+      final current = session;
+      if (current != null && !['account/login','account/register','account/verify'].contains(path)) {
+        request.headers['X-Mpepo-Session'] = current;
+      }
     } else if (firebase) {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken();
       if (token == null) throw StateError('Session expirée');

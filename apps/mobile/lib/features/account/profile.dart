@@ -92,6 +92,7 @@ class _ProfileState extends State<Profile> {
           if (context.mounted) note(context, 'Session fermée sur cet appareil uniquement.');
         }
         await Api.vault.delete(key: Api.sessionKey);
+        Api.session = null;
         Api.uid = '';
       }
       if (Api.firebase) await FirebaseAuth.instance.signOut();

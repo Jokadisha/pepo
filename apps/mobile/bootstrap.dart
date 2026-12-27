@@ -39,6 +39,7 @@ void main() {
     if (plist.existsSync()) {
       var xml = plist.readAsStringSync();
       for (final entry in {
+        'NSFaceIDUsageDescription': 'Déverrouillez votre session Mpepo.',
         'NSCameraUsageDescription':
             'Photographier un document de test à votre demande.',
         'NSPhotoLibraryUsageDescription':
@@ -66,6 +67,27 @@ void main() {
             '<uses-permission android:name="android.permission.INTERNET" />\n    <application',
           ),
         );
+      }
+    }
+    if (mainManifest.existsSync()) {
+      final xml = mainManifest.readAsStringSync();
+      if (!xml.contains('android.permission.USE_BIOMETRIC')) {
+        mainManifest.writeAsStringSync(xml.replaceFirst('<application',
+          '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application'));
+      }
+    }
+    for (final entry in Directory('android/app/src/main').listSync(recursive: true).whereType<File>()) {
+      if (entry.path.endsWith('MainActivity.kt') || entry.path.endsWith('MainActivity.java')) {
+        final source = entry.readAsStringSync();
+        if (source.contains('FlutterActivity')) {
+          entry.writeAsStringSync(source.replaceAll('FlutterActivity','FlutterFragmentActivity'));
+        }
+      }
+      if (entry.path.endsWith('styles.xml')) {
+        final xml = entry.readAsStringSync();
+        entry.writeAsStringSync(xml.replaceAll(
+          RegExp(r'name="LaunchTheme" parent="[^"]+"'),
+          'name="LaunchTheme" parent="Theme.AppCompat.DayNight.NoActionBar"'));
       }
     }
     final icon = File('android/app/src/main/res/drawable/mpepo_mark.xml');

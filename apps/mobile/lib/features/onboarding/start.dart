@@ -205,7 +205,7 @@ class _WelcomeState extends State<Welcome> {
   }
 
   Future<void> submit({bool reset = false}) async {
-    if (!email.contains('@') || (!reset && password.length < 6)) {
+    if (!email.contains('@') || (!reset && (password.runes.length < 8 || password.runes.length > 16))) {
       setState(() => error = 'Vérifiez votre e-mail et votre mot de passe.');
       return;
     }

@@ -90,10 +90,14 @@ void main() {
     await t.tap(find.text('Passer'));
     await t.pumpAndSettle();
     expect(find.text('Se connecter'), findsOneWidget);
+    expect(find.text('Code privé'), findsNothing);
+    expect(find.text('8 à 16 caractères'), findsOneWidget);
     await capture(t, 'connexion');
     await t.tap(find.text('Créer un compte'));
     await t.pumpAndSettle();
     expect(find.text('Confirmer le mot de passe'), findsOneWidget);
+    expect(find.text('Code privé'), findsNothing);
+    expect(find.text('Recevoir mon code'), findsOneWidget);
     await capture(t, 'inscription');
     await t.pumpWidget(const SizedBox());
     await t.pumpWidget(root);

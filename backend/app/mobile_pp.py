@@ -28,12 +28,12 @@ def create(token: str):
 
     @api.get(PREFIX + "/capabilities")
     def capabilities():
-        return {"manual_passengers": True, "accounts": True}
+        return {"manual_passengers": True, "accounts": True, "email_otp": True}
 
     @api.middleware("http")
     async def guard(request: Request, call_next):
         credential = request.headers.get("authorization", "").encode()
-        if not secrets.compare_digest(credential, b"Bearer " + token.encode()):
+        if request.url.path in ("/health", PREFIX + "/capabilities") and not secrets.compare_digest(credential, b"Bearer " + token.encode()):
             return JSONResponse({"detail": "Accès refusé"}, status_code=401)
         if request.method == "POST":
             length = request.headers.get("content-length", "")

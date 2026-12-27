@@ -9,88 +9,120 @@ class PrivateHome extends StatefulWidget {
 }
 
 class _PrivateHomeState extends State<PrivateHome> {
-  bool busy = true, active = false, unlocked = false, signup = false, hidden = true;
+  bool busy = false, active = false, signup = false, hidden = true, quick = false;
   final email = TextEditingController();
   final password = TextEditingController();
   final repeat = TextEditingController();
+  final otp = TextEditingController();
+  final auth = LocalAuthentication();
+  String? message, challenge;
+  Timer? timer;
+  int seconds = 0;
 
-  String? message;
-  final code = TextEditingController();
   @override
   void initState() {
     super.initState();
-    connect();
+    checkDevice();
   }
+
+  Future<void> checkDevice() async {
+    try {
+      await Api.vault.delete(key: 'mpepo.private.operator.v1');
+      if (await Api.vault.containsKey(key: Api.sessionKey) &&
+          await auth.isDeviceSupported() && mounted) {
+        setState(() => quick = true);
+      }
+    } catch (_) {
+      // Password login remains available without native authentication.
+    }
+  }
+
   @override
   void dispose() {
-    email.dispose();
-    password.dispose();
-    repeat.dispose();
-    code.dispose();
+    timer?.cancel();
+    for (final c in [email, password, repeat, otp]) {
+      c.dispose();
+    }
     super.dispose();
   }
-  Future<void> connect() async {
-    setState(() { busy = true; message = null; });
+
+  Future<void> unlock() async {
+    if (busy) return;
+    setState(() {busy = true; message = null;});
     try {
-      final value = code.text.trim();
-      if (value.isNotEmpty) {
-        if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(value)) throw ApiError(401);
-        await Api.vault.write(key: Api.key, value: value);
-        code.clear();
+      if (!await auth.authenticate(localizedReason: 'Déverrouiller votre session Mpepo') || !mounted) return;
+      Api.session = await Api.vault.read(key: Api.sessionKey);
+      if (Api.session == null) throw ApiError(401);
+      final data = await Api.call('account/session');
+      if (mounted) {
+        Api.uid = data['uid'];
+        setState(() => active = true);
       }
-      if (await Api.vault.read(key: Api.key) == null) return;
-      final capabilities = await Api.call('$_pp/capabilities');
-      if (capabilities['accounts'] != true) throw ApiError(404);
-      unlocked = true;
-      if (await Api.vault.read(key: Api.sessionKey) == null) return;
-      try {
-        Api.uid = (await Api.call('account/session'))['uid'];
-      } on ApiError catch (e) {
-        if (e.code != 401) rethrow;
-        await Api.vault.delete(key: Api.sessionKey);
-        return;
-      }
-      if (mounted) setState(() => active = true);
     } catch (e) {
-      if (mounted) setState(() => message = e is ApiError && e.code == 401
-        ? 'Code refusé. Vérifiez le code privé du VPS.'
-        : e is ApiError && e.code == 404 ? 'Mise à jour du serveur Mpepo requise.'
-        : 'Connexion HTTPS impossible. Vérifiez le réseau et le certificat.');
+      Api.session = null;
+      if (e is ApiError && e.code == 401) {
+        quick = false;
+        await Api.vault.delete(key: Api.sessionKey);
+      }
+      if (mounted) setState(() => message = 'Utilisez votre adresse e-mail et votre mot de passe.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
-  Future<void> submit() async {
+
+  void waitForCode(String value) {
+    timer?.cancel();
+    otp.clear();
+    setState(() {challenge = value; seconds = 60;});
+    timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      setState(() => seconds--);
+      if (seconds == 0) t.cancel();
+    });
+  }
+
+  Future<void> submit({bool resend = false}) async {
     if (busy) return;
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.text.trim()) ||
-        password.text.length < 12 || password.text.length > 128 ||
-        (signup && password.text != repeat.text)) {
-      setState(() => message = 'Vérifiez votre e-mail et votre mot de passe (12 à 128 caractères)${signup ? ' ainsi que sa confirmation' : ''}.');
+    final verifying = challenge != null && !resend;
+    final length = password.text.runes.length;
+    if (verifying && otp.text.length != 6) {
+      setState(() => message = 'Saisissez les six chiffres reçus par e-mail.');
       return;
     }
-    if (!unlocked) {
-      if (code.text.trim().isEmpty) {
-        setState(() => message = 'Saisissez le code privé pour activer le téléphone.');
-        return;
-      }
-      await connect();
-      if (!mounted || !unlocked || active || message != null) return;
+    if (!verifying && (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.text.trim()) ||
+        length < 8 || length > 16 || (signup && password.text != repeat.text))) {
+      setState(() => message = 'Vérifiez l’adresse e-mail et le mot de passe (8 à 16 caractères)${signup ? ' ainsi que sa confirmation' : ''}.');
+      return;
     }
     setState(() {busy = true; message = null;});
     try {
-      final result = await Api.call(signup ? 'account/register' : 'account/login',
-        {'email':email.text.trim(), 'password':password.text});
-      await Api.vault.write(key: Api.sessionKey, value: result['session']);
+      final result = await Api.call(verifying ? 'account/verify' : signup ? 'account/register' : 'account/login', {
+        'email':email.text.trim(),
+        if (verifying) ...{'challenge': challenge, 'code': otp.text}
+        else 'password':password.text,
+      });
       if (!mounted) return;
+      if (result['challenge'] != null) {
+        waitForCode(result['challenge']);
+        return;
+      }
+      final token = result['session'] as String;
+      await Api.vault.write(key: Api.sessionKey, value: token);
+      if (!mounted) return;
+      timer?.cancel();
       Api.uid = result['uid'];
+      Api.session = token;
       password.clear();
       repeat.clear();
+      otp.clear();
       setState(() => active = true);
     } catch (e) {
       if (mounted) setState(() => message = switch(e) {
+        ApiError(code:400) => 'Code incorrect ou expiré. Vérifiez le dernier e-mail reçu.',
         ApiError(code:401) => 'Adresse ou mot de passe incorrect.',
         ApiError(code:409) => 'Adresse déjà utilisée. Connectez-vous.',
-        ApiError(code:429) => 'Veuillez patienter une minute avant de réessayer.',
+        ApiError(code:422) => 'Vérifiez les informations saisies.',
+        ApiError(code:429) => 'Trop de tentatives. Patientez avant de réessayer.',
+        ApiError(code:503) => 'Envoi de l’e-mail indisponible. Réessayez plus tard.',
         _ => 'Connexion impossible. Vérifiez votre réseau.',
       });
     } finally {
@@ -100,7 +132,28 @@ class _PrivateHomeState extends State<PrivateHome> {
 
   @override
   Widget build(BuildContext context) {
-    if (!active) return page('Mpepo', [
+    if (active) return const Home();
+    if (challenge != null) return page('Vérification', [
+      const SizedBox(height: 38),
+      const Icon(Icons.mark_email_unread_outlined, size: 64, color: purple),
+      title('Vérifiez votre adresse e-mail'),
+      Text('Entrez le code à 6 chiffres envoyé à ${email.text.trim()}. Il reste valable 5 minutes.'),
+      const SizedBox(height: 22),
+      TextField(controller: otp, enabled: !busy, keyboardType: TextInputType.number,
+        autofillHints: const [AutofillHints.oneTimeCode],
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly], maxLength: 6,
+        textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, letterSpacing: 7),
+        decoration: const InputDecoration(labelText: 'Code de vérification')),
+      if (message != null) Text(message!),
+      action(busy ? 'Patientez…' : 'Valider le code', busy ? null : () => submit()),
+      TextButton(onPressed: busy || seconds > 0 ? null : () => submit(resend:true),
+        child: Text(seconds > 0 ? 'Renvoyer le code dans ${seconds}s' : 'Renvoyer le code')),
+      TextButton(onPressed: busy ? null : () {
+        timer?.cancel();
+        setState(() {challenge = null; message = null; otp.clear();});
+      }, child: const Text('Modifier mes informations')),
+    ]);
+    return page('Mpepo', [
       const SizedBox(height: 28),
       const Icon(Icons.flight_takeoff_rounded, size: 64, color: purple),
       title(signup ? 'Créer mon compte' : 'Bienvenue à bord'),
@@ -108,7 +161,7 @@ class _PrivateHomeState extends State<PrivateHome> {
         decoration: const InputDecoration(labelText: 'Adresse e-mail')),
       const SizedBox(height: 16),
       TextField(controller: password, enabled: !busy, obscureText: hidden, autocorrect: false, enableSuggestions: false,
-        decoration: InputDecoration(labelText: 'Mot de passe', helperText: signup ? '12 à 128 caractères' : null,
+        decoration: InputDecoration(labelText: 'Mot de passe', helperText: '8 à 16 caractères',
           suffixIcon: IconButton(onPressed: () => setState(() => hidden = !hidden),
             icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
       if (signup) ...[
@@ -116,19 +169,16 @@ class _PrivateHomeState extends State<PrivateHome> {
         TextField(controller: repeat, enabled: !busy, obscureText: true, autocorrect: false, enableSuggestions: false,
           decoration: const InputDecoration(labelText: 'Confirmer le mot de passe')),
       ],
-      if (!unlocked && !busy) ...[
-        const SizedBox(height: 16),
-        TextField(controller: code, obscureText: true, autocorrect: false, enableSuggestions: false,
-          decoration: const InputDecoration(labelText: 'Code privé', helperText: 'Activation initiale de ce téléphone')),
-      ],
       if (message != null) Text(message!),
       const SizedBox(height: 22),
-      action(busy ? 'Connexion…' : signup ? 'Créer mon compte' : 'Se connecter', busy ? null : submit),
+      action(busy ? 'Patientez…' : signup ? 'Recevoir mon code' : 'Se connecter', busy ? null : () => submit()),
+      if (quick && !signup)
+        OutlinedButton.icon(onPressed: busy ? null : unlock, icon: const Icon(Icons.fingerprint),
+          label: const Text('Déverrouiller avec le téléphone')),
       TextButton(onPressed: busy ? null : () => setState(() {
         signup = !signup; password.clear(); repeat.clear(); message = null; hidden = true;
       }), child: Text(signup ? 'Déjà inscrit ? Se connecter' : 'Créer un compte')),
     ]);
-    return const Home();
   }
 }
 

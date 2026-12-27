@@ -43,6 +43,7 @@ if [[ $mode == update ]]; then
     echo 'Retour au conteneur precedent. Verifier son etat.'
     exit "$status"
   }
+  python3 "$src/backend/app/features/accounts/mailer.py" "$base/config"
   trap rollback EXIT
   d stop -t 120 "$old"
   d rename "$old" "$backup"
@@ -59,11 +60,13 @@ else
   read -rp 'Taper MPEPO pour continuer : ' ok
   [[ $ok == MPEPO ]] || exit 1
   d build -t "$name:private" backend
+  python3 "$src/backend/app/features/accounts/mailer.py" "$src"
   sudo mkdir -m700 "$base"
   sudo chown "$(id -u):$(id -g)" "$base"
   cd "$base"
   mkdir socket data
   bash "$src/infrastructure/vps/certs.sh" "$ip"
+  mv "$src/smtp.json" config/smtp.json
   d network create "$name" >/dev/null
 fi
 d run -d --name "$name" --network "$name" --user "$(id -u):$(id -g)" \
@@ -84,7 +87,7 @@ echo
 if [[ $mode == update ]]; then
   printf 'Authorization: Bearer %s\n' "$(cat config/operator)" |
     curl --noproxy '*' --connect-to "$ip:18443:127.0.0.1:18443" -fsS --max-time 10 --cacert ca.pem -H @- "https://$ip:18443/v1/flights/travelport/capabilities" |
-    python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["manual_passengers"] and c["accounts"]'
+    python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["manual_passengers"] and c["accounts"] and c["email_otp"]'
   trap - EXIT
   echo "Mpepo HTTPS mis a jour. Ancien conteneur arrete : $backup"
   exit 0
