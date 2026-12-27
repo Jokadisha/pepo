@@ -32,7 +32,7 @@ class Api {
         throw StateError('Configuration HTTPS invalide');
       }
       final current = session;
-      if (current != null && !['account/login','account/register','account/verify'].contains(path)) {
+      if (current != null && !['account/login','account/migrate','account/register','account/verify'].contains(path)) {
         request.headers['X-Mpepo-Session'] = current;
       }
     } else if (firebase) {

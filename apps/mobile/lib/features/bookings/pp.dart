@@ -14,6 +14,8 @@ class _PrivateHomeState extends State<PrivateHome> {
   final password = TextEditingController();
   final repeat = TextEditingController();
   final otp = TextEditingController();
+  final replacement = TextEditingController();
+  bool migration = false;
   final auth = LocalAuthentication();
   String? message, challenge;
   Timer? timer;
@@ -40,7 +42,7 @@ class _PrivateHomeState extends State<PrivateHome> {
   @override
   void dispose() {
     timer?.cancel();
-    for (final c in [email, password, repeat, otp]) {
+    for (final c in [email, password, repeat, otp, replacement]) {
       c.dispose();
     }
     super.dispose();
@@ -83,7 +85,8 @@ class _PrivateHomeState extends State<PrivateHome> {
   Future<void> submit({bool resend = false}) async {
     if (busy) return;
     final verifying = challenge != null && !resend;
-    final length = password.text.runes.length;
+    final secret = migration ? replacement.text : password.text;
+    final length = secret.runes.length;
     if (verifying && otp.text.length != 6) {
       setState(() => message = 'Saisissez les six chiffres reçus par e-mail.');
       return;
@@ -95,10 +98,10 @@ class _PrivateHomeState extends State<PrivateHome> {
     }
     setState(() {busy = true; message = null;});
     try {
-      final result = await Api.call(verifying ? 'account/verify' : signup ? 'account/register' : 'account/login', {
+      final result = await Api.call(verifying ? 'account/verify' : signup ? 'account/register' : migration ? 'account/migrate' : 'account/login', {
         'email':email.text.trim(),
         if (verifying) ...{'challenge': challenge, 'code': otp.text}
-        else 'password':password.text,
+        else ...{'password':secret, if (migration) 'previous':password.text},
       });
       if (!mounted) return;
       if (result['challenge'] != null) {
@@ -112,6 +115,7 @@ class _PrivateHomeState extends State<PrivateHome> {
       Api.uid = result['uid'];
       Api.session = token;
       password.clear();
+      replacement.clear();
       repeat.clear();
       otp.clear();
       setState(() => active = true);
@@ -161,9 +165,19 @@ class _PrivateHomeState extends State<PrivateHome> {
         decoration: const InputDecoration(labelText: 'Adresse e-mail')),
       const SizedBox(height: 16),
       TextField(controller: password, enabled: !busy, obscureText: hidden, autocorrect: false, enableSuggestions: false,
-        decoration: InputDecoration(labelText: 'Mot de passe', helperText: '8 à 16 caractères',
+        onChanged: (v) {
+          final legacy = !signup && v.runes.length > 16;
+          if (legacy != migration) setState(() {migration = legacy; replacement.clear();});
+        },
+        decoration: InputDecoration(labelText: migration ? 'Ancien mot de passe' : 'Mot de passe', helperText: migration ? 'Mise à jour requise pour les anciens comptes' : '8 à 16 caractères',
           suffixIcon: IconButton(onPressed: () => setState(() => hidden = !hidden),
             icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
+      if (migration) ...[
+        const SizedBox(height: 16),
+        TextField(controller: replacement, enabled: !busy, obscureText: true,
+          autocorrect: false, enableSuggestions: false,
+          decoration: const InputDecoration(labelText: 'Nouveau mot de passe', helperText: '8 à 16 caractères')),
+      ],
       if (signup) ...[
         const SizedBox(height: 16),
         TextField(controller: repeat, enabled: !busy, obscureText: true, autocorrect: false, enableSuggestions: false,
@@ -171,12 +185,12 @@ class _PrivateHomeState extends State<PrivateHome> {
       ],
       if (message != null) Text(message!),
       const SizedBox(height: 22),
-      action(busy ? 'Patientez…' : signup ? 'Recevoir mon code' : 'Se connecter', busy ? null : () => submit()),
+      action(busy ? 'Patientez…' : (signup || migration) ? 'Recevoir mon code' : 'Se connecter', busy ? null : () => submit()),
       if (quick && !signup)
         OutlinedButton.icon(onPressed: busy ? null : unlock, icon: const Icon(Icons.fingerprint),
           label: const Text('Déverrouiller avec le téléphone')),
       TextButton(onPressed: busy ? null : () => setState(() {
-        signup = !signup; password.clear(); repeat.clear(); message = null; hidden = true;
+        signup = !signup; migration = false; replacement.clear(); password.clear(); repeat.clear(); message = null; hidden = true;
       }), child: Text(signup ? 'Déjà inscrit ? Se connecter' : 'Créer un compte')),
     ]);
   }

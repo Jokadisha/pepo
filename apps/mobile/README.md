@@ -13,11 +13,20 @@ adb install -r .\apps\mobile\build\app\outputs\flutter-apk\app-debug.apk
 
 La mise à jour interrompt brièvement le conteneur mobile, conserve le réseau, les volumes et le certificat puis vérifie les capacités via HTTPS. Le script tente de redémarrer la version précédente si la vérification échoue. Pour reconstruire uniquement le client, remplacer -Update par -BuildOnly. Garder le code opérateur confidentiel.
 
-## Comptes privés
+## Configuration SMTP et comptes
 
-Après la présentation initiale, activer le téléphone avec le code privé si nécessaire. Créer un compte par e-mail et mot de passe de 12 à 128 caractères. Le service HTTPS privé conserve les comptes dans le volume SQLite du VPS. La session expire au bout de 30 jours. La déconnexion révoque la session si le réseau est accessible. Le code d’activation reste sur le téléphone.
+Au premier déploiement de cette version, saisir le serveur SMTP du domaine, le port 465 (TLS) ou 587 (STARTTLS), l’adresse expéditrice, le nom d’utilisateur et le mot de passe dans le terminal SSH. Le script teste la connexion authentifiée avant l’arrêt du conteneur existant. Les paramètres restent dans /opt/mpepo-mobile-pp/config/smtp.json sur le VPS. Pour les modifier, depuis la racine sous Windows, lancer
 
-Les anciens dossiers de l’opérateur restent en base sans attribution automatique. Chaque compte ne voit que ses propres dossiers. Ce service privé ne vérifie pas encore la boîte e-mail et ne propose pas de réinitialisation de mot de passe.
+```powershell
+scp .\backend\app\features\accounts\mailer.py mpepo-vps:mpepo-mailer.py
+ssh -t mpepo-vps "python3 mpepo-mailer.py /opt/mpepo-mobile-pp/config --replace"
+```
+
+Le serveur relit cette configuration à chaque envoi. Le code opérateur reste réservé aux sondes techniques du serveur. L’inscription par e-mail est ouverte sur le service HTTPS. Les comptes vérifiés peuvent accéder aux recherches et réservations de préproduction. Ne pas utiliser ce service pour des billets de production.
+
+Choisir un mot de passe de 8 à 16 caractères. Valider le code à six chiffres reçu par e-mail avant cinq minutes. Cinq essais sont possibles. Le renvoi après 60 secondes invalide le code précédent. Les comptes existants confirment leur adresse lors de leur prochaine connexion. Si l’ancien mot de passe dépasse 16 caractères, le champ de remplacement apparaît pendant la saisie. Le changement ne prend effet qu’après validation.
+
+Après une première connexion, fermer puis relancer l’application pour utiliser le déverrouillage du téléphone. Toute personne capable de déverrouiller le téléphone peut alors ouvrir cette session. Sur un téléphone partagé, se déconnecter dans Profil. La déconnexion supprime le jeton local et le révoque côté serveur si la connexion est disponible. La session expire après 30 jours.
 
 ## Recette sur téléphone
 

@@ -148,3 +148,31 @@ def test_no_mail_no_account(monkeypatch):
         res = client.post("/v1/account/register", json=data)
         assert res.status_code == 503 and 'private error' not in res.text
         assert client.post("/v1/account/login", json=data).status_code == 401
+
+
+def test_migrate_preserves_identity():
+    email = "old@example.org"
+    data = {"email":email, "previous":"old-long-password-1234", "password":"Newpassword1"}
+    verifier = private.password_hash(private.Migration(**data), "ab"*16, previous=True)
+    key = private.digest(email)
+    store().change("accounts",key,lambda _:{"uid":"existing","salt":"ab"*16,"verifier":verifier})
+    with TestClient(create("s"*32)) as client:
+        assert client.post("/v1/account/migrate",json=dict(data,previous="wrong-long-password")).status_code==401
+        challenge = client.post("/v1/account/migrate",json=data).json()
+        assert store().get("accounts",key)["verifier"] == verifier
+        result = client.post("/v1/account/verify",json={**challenge,"email":email,"code":mailbox[email]})
+        assert result.json()["uid"]=="existing"
+        assert client.post("/v1/account/login",json={"email":email,"password":data["password"]}).json()["uid"]=="existing"
+
+
+def test_smtp_message(tmp_path, monkeypatch):
+    from app.features.accounts import mailer
+    config = tmp_path / "mail.json"
+    config.write_text('{"sender":"account@example.org"}')
+    monkeypatch.setattr(mailer,"CONFIG",config)
+    sent = []
+    monkeypatch.setattr(mailer,"submit",lambda settings,message:sent.append(message))
+    mailer.send_code("reader@example.org","001234")
+    assert sent[0]["To"] == "reader@example.org"
+    assert sent[0]["From"] == "account@example.org"
+    assert "001234" in sent[0].get_content()

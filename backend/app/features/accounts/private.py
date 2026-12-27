@@ -26,6 +26,10 @@ class Credentials(Address):
     password: SecretStr = Field(min_length=8, max_length=16)
 
 
+class Migration(Credentials):
+    previous: SecretStr = Field(min_length=17, max_length=128)
+
+
 class Verification(Address):
     challenge: str = Field(pattern=r"^[0-9a-f]{32}$")
     code: str = Field(pattern=r"^[0-9]{6}$")
@@ -52,11 +56,12 @@ def throttle(key, limit, seconds=60):
     store().change("attempts", key, change)
 
 
-def password_hash(data, salt):
+def password_hash(data, salt, previous=False):
     if not workers.acquire(blocking=False):
         raise HTTPException(429, "Veuillez patienter")
     try:
-        return hashlib.scrypt(data.password.get_secret_value().encode(),
+        secret = data.previous if previous else data.password
+        return hashlib.scrypt(secret.get_secret_value().encode(),
                               salt=bytes.fromhex(salt), n=32768, r=8, p=3,
                               maxmem=64*1024*1024).hex()
     finally:
@@ -130,6 +135,21 @@ def verify(data: Verification):
         return {**account, "verified": True}
 
     return issue(store().change("accounts", key, activate))
+
+
+@router.post("/migrate")
+def migrate(data: Migration):
+    """Prove control of both the former password and mailbox before replacing it."""
+    key = digest(data.email.casefold())
+    throttle("login", 90)
+    throttle(key, 8)
+    old = store().get("accounts", key)
+    verifier = password_hash(data, old["salt"] if old else secrets.token_hex(16), previous=True)
+    if not old or old.get("verified") or not secrets.compare_digest(old["verifier"], verifier):
+        raise HTTPException(401, "Identifiants invalides")
+    salt = secrets.token_hex(16)
+    return start(data, key, {"uid": old["uid"], "salt": salt,
+                             "verifier": password_hash(data, salt)})
 
 
 @router.post("/login")
