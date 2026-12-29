@@ -64,3 +64,45 @@ class Backup(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             snapshot(self.out, self.root)
         self.assertFalse(self.out.exists())
+
+    def test_daily(self):
+        from mpepo import daily
+        daily(self.source, self.root)
+        self.assertEqual(len(list(self.root.glob("*.fernet"))), 1)
+        self.assertFalse(list(self.root.rglob("verify.db")))
+
+    def test_retention(self):
+        import os
+        from datetime import datetime, timezone
+        from mpepo import prune
+        now = datetime.now(timezone.utc)
+        for day in range(1, 10):
+            path = self.root / f"holds-2020010{day}T000000000000Z.fernet"
+            publish(path, b"test")
+            os.utime(path, (1, 1))
+        prune(self.root, now)
+        self.assertEqual(len(list(self.root.glob("*.fernet"))), 9)
+        publish(self.root / "retention-enabled", b"30")
+        prune(self.root, now)
+        self.assertEqual(len(list(self.root.glob("*.fernet"))), 7)
+        self.assertTrue(self.key.exists())
+
+    def test_fail_closed(self):
+        from unittest.mock import patch
+        from mpepo import daily
+        publish(self.root / "alert-email", b"test@example.invalid")
+        with patch("builtins.print"), patch("mpepo.verify_copy", side_effect=ValueError), patch("mpepo.prune") as purge, patch("mpepo.notify") as alert:
+            with self.assertRaises(SystemExit):
+                daily(self.source, self.root)
+            purge.assert_not_called()
+            alert.assert_called_once_with(self.root)
+
+    def test_alert(self):
+        from unittest.mock import patch
+        from mpepo import notify
+        publish(self.root / "alert-email", b"test@example.invalid")
+        (self.root / "config").mkdir(mode=0o700)
+        publish(self.root / "config/smtp.json", b'{"host":"example.invalid","sender":"sender@example.invalid","port":465,"user":"test","password":"test"}')
+        with patch("mpepo.BASE", self.root), patch("smtplib.SMTP_SSL") as smtp:
+            notify(self.root, True)
+            smtp.return_value.__enter__.return_value.send_message.assert_called_once()

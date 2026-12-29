@@ -94,10 +94,92 @@ def restore(archive, key, target):
         publish(target, data)
 
 
+def verify_copy(archive, root):
+    with tempfile.TemporaryDirectory(dir=root) as folder:
+        restore(archive, root / "key", Path(folder) / "verify.db")
+
+
+def prune(root, now):
+    import re
+    from datetime import timedelta
+    private(root, True)
+    files = []
+    for path in root.glob("holds-*.fernet"):
+        if not re.fullmatch(r"holds-[0-9]{8}T[0-9]{12}Z\.fernet", path.name):
+            continue
+        private(path)
+        stamp = datetime.strptime(path.name, "holds-%Y%m%dT%H%M%S%fZ.fernet").replace(tzinfo=timezone.utc)
+        if stamp <= now:
+            files.append((stamp, path))
+    candidates = [p for stamp, p in sorted(files)[:-7]
+                  if stamp < now - timedelta(days=30)
+                  and p.stat().st_mtime < (now - timedelta(days=30)).timestamp()]
+    enabled = root / "retention-enabled"
+    if enabled.exists():
+        private(enabled)
+        if enabled.read_text().strip() != "30":
+            raise ValueError("Retention invalide")
+        for path in candidates:
+            path.unlink()
+        print("Purge", len(candidates))
+    else:
+        print("Simulation de purge", len(candidates))
+
+
+def notify(root, test=False):
+    import json
+    import re
+    import ssl
+    import smtplib
+    from email.message import EmailMessage
+    address = root / "alert-email"
+    settings = BASE / "config/smtp.json"
+    private(root, True)
+    private(address)
+    private(settings)
+    dest = address.read_text().strip()
+    if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", dest):
+        raise ValueError("Adresse invalide")
+    cfg = json.loads(settings.read_text())
+    port = cfg["port"]
+    if port not in (465, 587):
+        raise ValueError("Port invalide")
+    msg = EmailMessage()
+    msg["From"], msg["To"] = cfg["sender"], dest
+    msg["Subject"] = "Mpepo PP - " + ("test alerte" if test else "incident sauvegarde")
+    msg.set_content("Test SMTP Mpepo." if test else
+                    "Échec du traitement quotidien Mpepo. Vérifier le journal de sauvegarde.")
+    context = ssl.create_default_context()
+    client = smtplib.SMTP_SSL if port == 465 else smtplib.SMTP
+    with client(cfg["host"], port, timeout=12,
+                **({"context": context} if port == 465 else {})) as smtp:
+        if port == 587:
+            smtp.starttls(context=context)
+        smtp.login(cfg["user"], cfg["password"])
+        smtp.send_message(msg)
+
+
+def daily(source, root):
+    print(datetime.now(timezone.utc).isoformat(), flush=True)
+    try:
+        archive = snapshot(source, root)
+        verify_copy(archive, root)
+        print(archive, "OK restore")
+        prune(root, datetime.now(timezone.utc))
+    except Exception as error:
+        print("ERREUR sauvegarde", type(error).__name__)
+        if (root / "alert-email").exists():
+            try:
+                notify(root)
+            except Exception as failure:
+                print("ERREUR alerte", type(failure).__name__)
+        raise SystemExit(1) from None
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["audit", "init", "backup", "restore"])
+    parser.add_argument("action", choices=["audit", "init", "backup", "restore", "test-alert"])
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--target", type=Path)
     args = parser.parse_args()
@@ -107,7 +189,9 @@ if __name__ == "__main__":
         ROOT.mkdir(mode=0o700, exist_ok=True)
         publish(ROOT / "key", Fernet.generate_key())
     elif args.action == "backup":
-        print(snapshot(BASE / "data/holds.db", ROOT))
+        daily(BASE / "data/holds.db", ROOT)
+    elif args.action == "test-alert":
+        notify(ROOT, True)
     else:
         if not args.archive or not args.target or not args.target.is_absolute():
             parser.error("--archive et --target absolu requis")
