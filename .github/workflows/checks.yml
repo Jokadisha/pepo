@@ -108,7 +108,6 @@ jobs:
           sha256sum Mpepo-Test-arm64.apk > Mpepo-Test-arm64.sha256
           cat Mpepo-Test-arm64.sha256
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
         with:
           name: Mpepo-Test-arm64
           path: |
