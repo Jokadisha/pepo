@@ -3,6 +3,8 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --create-home mpepo
 COPY app ./app
+# Archives extracted under umask 077 can contain owner-only source files.
+RUN chmod -R u=rwX,go=rX /srv/app
 USER mpepo
 ENV MPEPO_STORE=firebase PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8000

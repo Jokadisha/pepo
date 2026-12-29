@@ -16,27 +16,32 @@ class _HomeState extends State<Home> {
         index: tab,
         children: [
           form,
-          if (tab == 1) const Tickets() else const SizedBox(),
+          if (tab == 1) const PpHistory() else const SizedBox(),
           if (tab == 2) const Help() else const SizedBox(),
           if (tab == 3) const Profile() else const SizedBox(),
         ],
       ),
     ),
     bottomNavigationBar: NavigationBar(
+      backgroundColor: Colors.white,
+      indicatorColor: const Color(0xfff1e5ff),
       selectedIndex: tab,
       onDestinationSelected: (i) => setState(() => tab = i),
       destinations: const [
         NavigationDestination(
           icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home, color: purple),
           label: 'Accueil',
         ),
         NavigationDestination(
           icon: Icon(Icons.confirmation_number_outlined),
+          selectedIcon: Icon(Icons.confirmation_number, color: purple),
           label: 'Billets',
         ),
-        NavigationDestination(icon: Icon(Icons.support_agent), label: 'Aide'),
+        NavigationDestination(icon: Icon(Icons.support_agent), selectedIcon: Icon(Icons.support_agent, color: purple), label: 'Aide'),
         NavigationDestination(
           icon: Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person, color: purple),
           label: 'Profil',
         ),
       ],
@@ -51,20 +56,24 @@ class SearchForm extends StatefulWidget {
 }
 
 class _SearchFormState extends State<SearchForm> {
-  int mode = 0, adults = 1, children = 0, infants = 0;
+  int mode = 0, adults = 1;
   bool business = false;
   final now = DateUtils.dateOnly(DateTime.now());
-  late DateTime back = now.add(const Duration(days: 14));
+  DateTime? back;
   final legs = <Json>[];
   final recent = <Json>[];
+  final formKey = GlobalKey();
+  static const destinations = [
+    (name: 'Chutes de Zongo', country: 'RDC', code: 'FIH', description: 'Depuis Kinshasa, partez à la découverte des cascades du Kongo Central.', author: 'Justina Magdalena', license: '4.0', source: 'Zongo_falls_DR_Congo.jpg'),
+    (name: 'Grand-Bassam', country: 'Côte d’Ivoire', code: 'ABJ', description: 'Après votre arrivée à Abidjan, rejoignez les plages de Grand-Bassam au bord de l’Atlantique.', author: 'Nova3web', license: '2.0', source: 'Grand-Bassam-Plage.jpg'),
+    (name: 'Parc d’Amboseli', country: 'Kenya', code: 'NBO', description: 'Depuis Nairobi, poursuivez votre voyage vers les plaines d’Amboseli pour observer les éléphants.', author: 'Action4ifaw', license: '4.0', source: 'Elephants_in_Amboseli_Kenya.jpg'),
+  ];
   @override
   void initState() {
     super.initState();
-    if (Api.offline) restore();
+    restore();
     legs.add({
-      'origin': 'FIH',
-      'destination': 'FBM',
-      'departure': iso(now.add(const Duration(days: 7))),
+      'origin': '', 'destination': '', 'departure': '',
     });
   }
 
@@ -82,7 +91,7 @@ class _SearchFormState extends State<SearchForm> {
   }
 
   Future<void> persist() async {
-    if (!Api.offline) return;
+
     try {
       await localVault.write(
         key: localKey('recent'),
@@ -97,14 +106,7 @@ class _SearchFormState extends State<SearchForm> {
     final last = legs.last;
     legs.add({
       'origin': last['destination'],
-      'destination': last['destination'] == 'NBO' ? 'FIH' : 'NBO',
-      'departure': iso(
-        DateTime.parse(last['departure'])
-                .add(const Duration(days: 1))
-                .isAfter(now.add(const Duration(days: 364)))
-            ? now.add(const Duration(days: 364))
-            : DateTime.parse(last['departure']).add(const Duration(days: 1)),
-      ),
+      'destination': '', 'departure': '',
     });
   }
 
@@ -124,11 +126,14 @@ class _SearchFormState extends State<SearchForm> {
               ),
               onChanged: (v) => update(() => query = v.toLowerCase().trim()),
             ),
-            if (!cities.entries.any(
+            if (RegExp(r'^[a-z]{3}$').hasMatch(query) && !cities.containsKey(query.toUpperCase()))
+              ListTile(title: Text('Code IATA · ${query.toUpperCase()}'),
+                onTap: () => Navigator.pop(ctx, query.toUpperCase()))
+            else if (!cities.entries.any(
               (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
             ))
               const ListTile(
-                title: Text('Aucun aéroport disponible pour ce nom.'),
+                title: Text('Saisissez les trois lettres du code IATA.'),
               ),
             for (final e in cities.entries.where(
               (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
@@ -152,13 +157,17 @@ class _SearchFormState extends State<SearchForm> {
   }
 
   Future<void> date(Json leg, bool returning) async {
+    if (returning && leg['departure'] == '') {
+      note(context, 'Choisissez d’abord la date de départ.');
+      return;
+    }
     final min = returning
         ? DateTime.parse(leg['departure']).add(const Duration(days: 1))
         : now.add(const Duration(days: 1));
     final max = now.add(Duration(days: returning ? 365 : 364));
     final d = await showDatePicker(
       context: context,
-      initialDate: returning ? back : DateTime.parse(leg['departure']),
+      initialDate: returning ? back ?? min : DateTime.tryParse(leg['departure']) ?? min,
       firstDate: min,
       lastDate: max,
     );
@@ -168,13 +177,13 @@ class _SearchFormState extends State<SearchForm> {
           back = d;
         } else {
           leg['departure'] = iso(d);
-          if (!back.isAfter(d)) back = d.add(const Duration(days: 1));
+          if (back != null && !back!.isAfter(d)) back = null;
         }
       });
   }
 
   Future<void> passengers() async {
-    int a = adults, k = children, b = infants;
+    int a = adults;
     final ok = await sheet<bool>(
       context,
       'Passagers',
@@ -221,28 +230,11 @@ class _SearchFormState extends State<SearchForm> {
                 'Adultes',
                 '12 ans et plus',
                 a,
-                b > 1 ? b : 1,
-                9 - k - b,
+                1,
+                9,
                 (v) => a = v,
               ),
-              if (Api.offline) ...[
-                counter('Enfants', '2 à 11 ans', k, 0, 9 - a - b, (v) => k = v),
-                counter(
-                  'Bébés',
-                  'Sur les genoux',
-                  b,
-                  0,
-                  (9 - a - k).clamp(0, a).toInt(),
-                  (v) => b = v,
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    'Tarifs fictifs · enfant 75 %, bébé 10 %. Un bébé par adulte.',
-                  ),
-                ),
-              ] else
-                const Text('Cette API accepte uniquement les adultes.'),
+              const Text('Les réservations sont ouvertes aux adultes.'),
               action('Confirmer', () => Navigator.pop(ctx, true)),
             ],
           );
@@ -252,39 +244,20 @@ class _SearchFormState extends State<SearchForm> {
     if (ok == true && mounted)
       setState(() {
         adults = a;
-        children = k;
-        infants = b;
+
       });
   }
 
   Future<void> search(Json leg) async {
-    final multi = mode == 2 && Api.offline;
-    if (multi) {
-      for (int i = 1; i < legs.length; i++) {
-        if (legs[i]['departure'].toString().compareTo(
-              legs[i - 1]['departure'],
-            ) <=
-            0) {
-          note(
-            context,
-            'Choisissez une date ultérieure pour le trajet ${i + 1}.',
-          );
-          return;
-        }
-      }
+    if (leg['origin'] == '' || leg['destination'] == '' || leg['departure'] == '' || (mode == 1 && back == null)) {
+      note(context, 'Renseignez les aéroports et les dates du voyage.');
+      return;
     }
     final trip = <String, dynamic>{
       ...leg,
       'adults': adults,
       'cabin': business ? 'Business' : 'Economy',
-      'inbound': mode == 1 ? iso(back) : null,
-      if (Api.offline) ...{'children': children, 'infants': infants},
-      if (multi) ...{
-        'legs': [
-          for (final item in legs) {...item},
-        ],
-        'destination': legs.last['destination'],
-      },
+      'inbound': mode == 1 ? iso(back!) : null,
     };
     setState(() {
       recent.removeWhere((e) => e.toString() == trip.toString());
@@ -304,14 +277,15 @@ class _SearchFormState extends State<SearchForm> {
             : CrossAxisAlignment.end,
         children: [
           Text(
-            key == 'origin' ? 'Départ' : 'Arrivée',
+            key == 'origin' ? 'Ville de départ' : 'Ville d’arrivée',
             style: Theme.of(context).textTheme.labelMedium,
           ),
-          Text(
-            leg[key],
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 25),
-          ),
-          Text(cities[leg[key]]!, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 6),
+          if (leg[key] != '') ...[
+            Text(leg[key], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 25)),
+            if (cities.containsKey(leg[key]))
+              Text(cities[leg[key]]!, overflow: TextOverflow.ellipsis),
+          ],
         ],
       ),
     ),
@@ -322,15 +296,15 @@ class _SearchFormState extends State<SearchForm> {
       child: Column(
         children: [
           Text(returning ? 'Retour' : 'Aller'),
-          Text(dateText(returning ? iso(back) : leg['departure'])),
+          Text((returning ? back == null : leg['departure'] == '') ? 'Date' : dateText(returning ? iso(back!) : leg['departure'])),
         ],
       ),
     ),
   );
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(16),
-    children: [
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(
         children: [
           const Icon(Icons.send_rounded, color: purple),
@@ -339,7 +313,7 @@ class _SearchFormState extends State<SearchForm> {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21),
           ),
           const Spacer(),
-          Text(Api.travelport ? 'TEST PP' : 'DÉMO'),
+
           IconButton.outlined(
             tooltip: 'Notifications',
             onPressed: () => go(context, const Inbox()),
@@ -355,14 +329,16 @@ class _SearchFormState extends State<SearchForm> {
         ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 14),
-      panel([
+      KeyedSubtree(key: formKey, child: panel([
         SegmentedButton<int>(
           showSelectedIcon: false,
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          style: const ButtonStyle(visualDensity: VisualDensity.compact,
+            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 3)),
+            textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Roboto', fontSize: 12, fontWeight: FontWeight.w600))),
           segments: const [
-            ButtonSegment(value: 0, label: Text('Aller')),
-            ButtonSegment(value: 1, label: Text('A/R')),
-            ButtonSegment(value: 2, label: Text('Multiville')),
+            ButtonSegment(value: 0, label: Text('Aller simple', textAlign: TextAlign.center)),
+            ButtonSegment(value: 1, label: Text('Aller - Retour', textAlign: TextAlign.center)),
+            ButtonSegment(value: 2, label: Text('Multi - Ville', textAlign: TextAlign.center)),
           ],
           selected: {mode},
           onSelectionChanged: (s) => setState(() {
@@ -374,9 +350,7 @@ class _SearchFormState extends State<SearchForm> {
           const Padding(
             padding: EdgeInsets.only(top: 12),
             child: Text(
-              Api.offline
-                  ? 'Un seul dossier fictif pour tous les trajets. Un vol par jour.'
-                  : 'Recherches séparées par trajet. Aucun billet combiné.',
+              'Recherches séparées par trajet. Aucun billet combiné.',
             ),
           ),
         for (final leg in legs.take(mode == 2 ? legs.length : 1)) ...[
@@ -403,7 +377,7 @@ class _SearchFormState extends State<SearchForm> {
                   leg['origin'] = leg['destination'];
                   leg['destination'] = old;
                 }),
-                icon: const Icon(Icons.swap_horiz),
+                icon: const Icon(Icons.swap_horiz, color: purple),
               ),
               city(leg, 'destination'),
             ],
@@ -416,10 +390,10 @@ class _SearchFormState extends State<SearchForm> {
               if (mode == 1) dateButton(leg, true),
             ],
           ),
-          if (mode == 2 && !Api.offline)
+          if (mode == 2)
             OutlinedButton(
               onPressed: () => search(leg),
-              child: Text('Chercher ${routeName(leg)}'),
+              child: Text(leg['origin'] == '' || leg['destination'] == '' ? 'Rechercher ce trajet' : 'Chercher ${routeName(leg)}'),
             ),
           const Divider(),
         ],
@@ -458,16 +432,14 @@ class _SearchFormState extends State<SearchForm> {
               onPressed: passengers,
               icon: const Icon(Icons.person_outline),
               label: Text(
-                children + infants > 0
-                    ? '${adults + children + infants} passagers'
-                    : '$adults adulte${adults > 1 ? "s" : ""}',
+                '$adults adulte${adults > 1 ? "s" : ""}',
               ),
             ),
           ],
         ),
-        if (mode != 2 || Api.offline)
+        if (mode != 2)
           action('Rechercher un vol', () => search(legs.first)),
-      ]),
+      ])),
       Row(
         children: [
           Expanded(child: title('Recherches récentes')),
@@ -486,25 +458,6 @@ class _SearchFormState extends State<SearchForm> {
         const Text(
           'Choisissez une destination pour préparer votre première recherche.',
         ),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final id in [
-              'NBO',
-              'KGL',
-              'JNB',
-              'ABJ',
-            ].where((x) => x != legs.first['origin']))
-              ActionChip(
-                avatar: const Icon(Icons.flight_takeoff, size: 16),
-                label: Text(cities[id]!),
-                onPressed: () => setState(() {
-                  mode = 0;
-                  legs.first['destination'] = id;
-                }),
-              ),
-          ],
-        ),
       ],
       for (final t in recent)
         Card(
@@ -515,6 +468,62 @@ class _SearchFormState extends State<SearchForm> {
             onTap: () => go(context, Results(t)),
           ),
         ),
-    ],
+      title('Découverte'),
+      SizedBox(height: 206, child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: destinations.length,
+        separatorBuilder: (_, index) => const SizedBox(width: 14),
+        itemBuilder: (context, i) {
+          final place = destinations[i];
+          final photo = 'assets/discover$i.jpg';
+          return SizedBox(width: 260, child: Material(
+            borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias,
+            child: Ink.image(image: AssetImage(photo), fit: BoxFit.cover,
+              child: InkWell(onTap: () => sheet<void>(context, place.name, Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.asset(photo)),
+                  title(place.country),
+                  Text(place.description),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://commons.wikimedia.org/wiki/File:${place.source}')),
+                    child: Text('Photo recadrée · ${place.author} · CC BY-SA ${place.license}')),
+                  TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by-sa/${place.license}/')),
+                    child: const Text('Licence de la photo')),
+                  action('Arriver à ${cities[place.code]}', () {
+                    Navigator.pop(context);
+                    setState(() {
+                      if (legs.first['origin'] == place.code) legs.first['origin'] = '';
+                      legs.first['destination'] = place.code;
+                    });
+                    Scrollable.ensureVisible(formKey.currentContext!, duration: const Duration(milliseconds: 400));
+                  }),
+                ],
+              )), child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xcc120827)])),
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(place.country, style: const TextStyle(color: Colors.white)),
+                  Text(place.name, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+                ]),
+              )),
+            ),
+          ));
+        },
+      )),
+      const SizedBox(height: 24),
+      Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(colors: [Color(0xff39086f), purple])),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.stars_rounded, color: Color(0xffffdf85), size: 36),
+          SizedBox(height: 12),
+          Text('Points Mpepo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22)),
+          SizedBox(height: 6),
+          Text('Bientôt, chaque vol éligible effectué avec Mpepo vous rapportera des points. Le programme de fidélité sera disponible prochainement.',
+            style: TextStyle(color: Colors.white, height: 1.45)),
+        ]),
+      ),
+    ]),
   );
 }

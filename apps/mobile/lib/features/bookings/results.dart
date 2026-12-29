@@ -14,7 +14,7 @@ class _ResultsState extends State<Results> {
   RangeValues hours = const RangeValues(0, 24);
   String sort = 'Départ', carrier = 'Toutes';
   Future<dynamic> fetch() => Api.call(
-    Api.travelport ? 'flights/travelport/search' : 'flights/search',
+    'flights/travelport/search',
     trip,
   );
   void reload() => setState(() {
@@ -23,13 +23,11 @@ class _ResultsState extends State<Results> {
     carrier = 'Toutes';
   });
   List<Json> segments(Json o, String leg) =>
-      Api.travelport ? (o[leg] as List).cast<Json>() : [];
-  String departure(Json o) => Api.travelport
-      ? segments(o, 'outbound').first['depart'].toString().split('T').last
-      : o['outbound'];
-  String airline(Json o) => Api.travelport
-      ? segments(o, 'outbound').first['flight'].toString().substring(0, 2)
-      : 'Démo';
+      (o[leg] as List).cast<Json>();
+  String departure(Json o) => 
+      segments(o, 'outbound').first['depart'].toString().split('T').last;
+  String airline(Json o) => 
+      segments(o, 'outbound').first['flight'].toString().substring(0, 2);
   void filters(List<Json> rows) {
     sheet<void>(
       context,
@@ -37,7 +35,7 @@ class _ResultsState extends State<Results> {
       StatefulBuilder(
         builder: (ctx, update) => Column(
           children: [
-            if (Api.travelport) ...[
+            ...[
               SwitchListTile(
                 title: const Text('Sans escale'),
                 value: direct,
@@ -89,7 +87,7 @@ class _ResultsState extends State<Results> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(detail(trip)),
-          if (Api.travelport) ...[
+          ...[
             for (final leg in ['outbound', 'inbound'])
               for (final s in segments(offer, leg))
                 ListTile(
@@ -99,17 +97,20 @@ class _ResultsState extends State<Results> {
                     '${s["depart"]} – ${s["arrive"]}'.replaceAll('T', ' '),
                   ),
                 ),
-            const Text('Offre de préproduction en consultation uniquement.'),
-          ] else ...[
-            ...itinerary(trip, offer),
+            if (Api.autonomous && offer['offer_id'] != null)
+              const Text('Le prix sera vérifié après la saisie des voyageurs.')
+            else
+              const Text('Offre de préproduction en consultation uniquement.'),
+
           ],
           title('Total · ${offer["total"]} ${offer["currency"]}'),
-          if (!Api.travelport)
-            action('Choisir ce vol', () => Navigator.pop(context, true)),
+          if (Api.autonomous && offer['offer_id'] != null)
+            action('Ajouter les passagers', () => Navigator.pop(context, true)),
         ],
       ),
     ).then((ok) {
-      if (mounted && ok == true) go(context, Checkout(trip, offer));
+      if (!mounted || ok != true) return;
+      go(context, Checkout(trip, offer));
     });
   }
 
@@ -212,11 +213,7 @@ class _ResultsState extends State<Results> {
                 ),
               ],
             ),
-            Text(
-              Api.travelport
-                  ? 'Préproduction · Prix indicatifs'
-                  : 'Simulation · Prix pour tous les passagers',
-            ),
+            const Text('Préproduction · Prix indicatifs'),
             if (visible.isEmpty) ...[
               title('Aucun vol pour ces critères.'),
               OutlinedButton(
@@ -274,13 +271,7 @@ class _ResultsState extends State<Results> {
                               ),
                             ),
                             Text(
-                              Api.travelport
-                                  ? '${airline(o)} · ${segments(o, "outbound").length == 1 ? "Direct" : "Avec escale"}'
-                                  : trip['legs'] != null
-                                  ? '${trip["legs"].length} trajets'
-                                  : o['returning'] == null
-                                  ? 'Aller simple'
-                                  : 'Retour ${o["returning"]}',
+                              '${airline(o)} · ${segments(o, "outbound").length == 1 ? "Direct" : "Avec escale"}',
                             ),
                           ],
                         ),

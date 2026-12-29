@@ -3,6 +3,18 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  private-search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash infrastructure/vps/smoke.sh
+      - run: bash infrastructure/vps/test-mobile.sh
+  search-client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: cd infrastructure/vps && dart analyze search.dart && bash test-client.sh
   api:
     runs-on: ubuntu-latest
     steps:
@@ -39,7 +51,7 @@ jobs:
           name: mpepo-flutter
           path: apps/mobile/build/previews/*.png
           if-no-files-found: error
-      - run: flutter test --dart-define=MPEPO_OFFLINE=true
+      - run: flutter test --dart-define=MPEPO_PRIVATE=true
         env:
           MPEPO_PREVIEWS: '1'
       - uses: actions/upload-artifact@v4
@@ -47,6 +59,27 @@ jobs:
           name: parcours-mobile
           path: apps/mobile/build/previews/*.png
           if-no-files-found: error
+  windows-script:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          function ssh { if ($args[0] -eq '-G') { 'hostname 127.0.0.1' } else { 'dGVzdA==' } }
+          function dart { $global:LASTEXITCODE = 0 }
+          function flutter {
+            $global:LASTEXITCODE = 0
+            if ($args[0] -eq 'build') {
+              if ($args -notcontains "--$expected") { throw 'Wrong build mode' }
+              if ($args -notcontains '--dart-define=MPEPO_PRIVATE=true') { throw 'Missing private mode' }
+              if ($expected -eq 'release' -and $env:GRADLE_OPTS -notmatch 'org.gradle.java.home') { throw 'No JDK override' }
+            }
+          }
+          $global:LASTEXITCODE = 0
+          $expected = 'debug'
+          ./infrastructure/vps/mobile.ps1 -BuildOnly -DebugApk
+          $expected = 'release'
+          ./infrastructure/vps/mobile.ps1 -BuildOnly
   apk:
     runs-on: ubuntu-latest
     defaults:
@@ -57,15 +90,40 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
       - run: dart bootstrap.dart
       - run: flutter pub get
-      - run: flutter build apk --debug --target-platform android-arm64 --dart-define=MPEPO_OFFLINE=true
+      - name: Build standalone Mpepo Test for Android ARM64
+        run: |
+          sed -i 's/applicationId = "tech.mpepo.mpepo"/applicationId = "tech.mpepo.mpepo.cloudtest"/' android/app/build.gradle.kts
+          grep -F 'applicationId = "tech.mpepo.mpepo.cloudtest"' android/app/build.gradle.kts
+          sed -i 's/android:label="Mpepo"/android:label="Mpepo Test"/' android/app/src/main/AndroidManifest.xml
+          flutter build apk --debug --target-platform android-arm64 --dart-define=MPEPO_PRIVATE=true --dart-define=MPEPO_PORTABLE=true
+          cp build/app/outputs/flutter-apk/app-debug.apk Mpepo-Test-arm64.apk
+          verifier=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$verifier" verify --verbose Mpepo-Test-arm64.apk
+          sha256sum Mpepo-Test-arm64.apk > Mpepo-Test-arm64.sha256
+          cat Mpepo-Test-arm64.sha256
+      - name: Prepare Android signing utility for offline packaging
+        run: |
+          tools_dir=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)")
+          mkdir -p offline
+          cp "$tools_dir/lib/apksigner.jar" offline/
+          cp "$tools_dir/NOTICE.txt" offline/NOTICE.txt
+          java -jar offline/apksigner.jar version
       - uses: actions/upload-artifact@v4
         with:
-          name: mpepo-android-demo
-          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          name: offline-signing-tools
+          path: apps/mobile/offline/
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mpepo-Test-arm64
+          path: |
+            apps/mobile/Mpepo-Test-arm64.apk
+            apps/mobile/Mpepo-Test-arm64.sha256
           if-no-files-found: error
+          retention-days: 14
