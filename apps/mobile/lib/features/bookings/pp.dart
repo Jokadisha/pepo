@@ -20,7 +20,13 @@ class _PrivateHomeState extends State<PrivateHome> {
   bool configured = !Api.portable;
   Future<void> loadConfig() async {
     try {
-      final stored = await Api.vault.read(key: Api.configKey);
+      String? stored;
+      try {
+        stored = await rootBundle.loadString('assets/mpepo-https.txt');
+      } on FlutterError {
+        // Generic builds ask the operator for the public configuration once.
+        stored = await Api.vault.read(key: Api.configKey);
+      }
       if (stored == null) return;
       await Api.configure(stored);
       if (mounted) setState(() => configured = true);

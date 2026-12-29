@@ -107,6 +107,18 @@ jobs:
           "$verifier" verify --verbose Mpepo-Test-arm64.apk
           sha256sum Mpepo-Test-arm64.apk > Mpepo-Test-arm64.sha256
           cat Mpepo-Test-arm64.sha256
+      - name: Prepare Android signing utility for offline packaging
+        run: |
+          tools_dir=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)")
+          mkdir -p offline
+          cp "$tools_dir/lib/apksigner.jar" offline/
+          cp "$tools_dir/NOTICE.txt" offline/NOTICE.txt
+          java -jar offline/apksigner.jar version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-signing-tools
+          path: apps/mobile/offline/
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         with:
           name: Mpepo-Test-arm64
