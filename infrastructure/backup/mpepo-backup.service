@@ -1,0 +1,10 @@
+[Unit]
+Description=Sauvegarde SQLite privée Mpepo
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 %h/.local/lib/mpepo/mpepo.py backup
+TimeoutStartSec=120
+Nice=15
+NoNewPrivileges=true

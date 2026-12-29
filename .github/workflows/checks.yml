@@ -23,6 +23,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
+      - run: python -m pip install "cryptography>=44"
+      - run: python infrastructure/backup/check_repo.py
+      - run: python -m unittest discover -s infrastructure/backup -v
+      - run: bash -n infrastructure/android/release.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

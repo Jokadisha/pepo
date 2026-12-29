@@ -11,3 +11,17 @@ build/
 
 *.sqlite3*
 *.db
+
+# Mpepo private runtime and Android signing
+*.jks
+*.keystore
+*.key
+*.p12
+key.properties
+*.fernet
+*.db-*
+.mpepo-backup/
+smtp.json
+travelport.json
+**/config/operator
+*.symbols
