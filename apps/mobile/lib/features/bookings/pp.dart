@@ -16,6 +16,32 @@ class _PrivateHomeState extends State<PrivateHome> {
   final otp = TextEditingController();
   final replacement = TextEditingController();
   bool migration = false;
+  final config = TextEditingController();
+  bool configured = !Api.portable;
+  Future<void> loadConfig() async {
+    try {
+      final stored = await Api.vault.read(key: Api.configKey);
+      if (stored == null) return;
+      await Api.configure(stored);
+      if (mounted) setState(() => configured = true);
+    } catch (_) {
+      if (mounted) setState(() => message = 'Configuration HTTPS illisible.');
+    }
+  }
+
+  Future<void> saveConfig() async {
+    setState(() {busy = true; message = null;});
+    try {
+      await Api.configure(config.text.trim(), save: true);
+      if (mounted) setState(() {configured = true; config.clear();});
+    } catch (e) {
+      if (mounted) setState(() => message = e is FormatException
+        ? 'Copiez l’adresse HTTPS et tout le certificat public.'
+        : 'Vérifiez le certificat, le réseau et le serveur Mpepo.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
   final auth = LocalAuthentication();
   String? message, challenge;
   Timer? timer;
@@ -24,6 +50,7 @@ class _PrivateHomeState extends State<PrivateHome> {
   @override
   void initState() {
     super.initState();
+    if (Api.portable) loadConfig();
     checkDevice();
   }
 
@@ -42,7 +69,7 @@ class _PrivateHomeState extends State<PrivateHome> {
   @override
   void dispose() {
     timer?.cancel();
-    for (final c in [email, password, repeat, otp, replacement]) {
+    for (final c in [email, password, repeat, otp, replacement, config]) {
       c.dispose();
     }
     super.dispose();
@@ -136,6 +163,18 @@ class _PrivateHomeState extends State<PrivateHome> {
 
   @override
   Widget build(BuildContext context) {
+    if (!configured) return page('Mpepo Test', [
+      const SizedBox(height: 24),
+      const Icon(Icons.verified_user_outlined, size: 58, color: purple),
+      title('Configurer la connexion HTTPS'),
+      const Text('Une seule fois, copiez l’adresse et le certificat public affichés dans votre propre terminal Hostinger. Ne collez aucune clé privée.'),
+      const SizedBox(height: 20),
+      TextField(controller: config, enabled: !busy, autocorrect: false, enableSuggestions: false,
+        minLines: 4, maxLines: 7, maxLength: 8192,
+        decoration: const InputDecoration(labelText: 'Adresse HTTPS et certificat public')),
+      if (message != null) Text(message!),
+      action(busy ? 'Vérification…' : 'Vérifier la connexion', busy ? null : saveConfig),
+    ]);
     if (active) return const Home();
     if (challenge != null) return page('Vérification', [
       const SizedBox(height: 38),
