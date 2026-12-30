@@ -62,6 +62,17 @@ class _SearchFormState extends State<SearchForm> {
   DateTime? back;
   final legs = <Json>[];
   final recent = <Json>[];
+  List<Json> news = const [];
+
+  Future<void> loadNews() async {
+    try {
+      final rows = await Api.call('account/news') as List;
+      if (mounted) setState(() => news = rows.whereType<Json>().toList());
+    } catch (_) {
+      // La recherche reste disponible sur les serveurs sans campagnes.
+    }
+  }
+
   final formKey = GlobalKey();
   static const destinations = [
     (name: 'Chutes de Zongo', country: 'RDC', code: 'FIH', description: 'Depuis Kinshasa, partez à la découverte des cascades du Kongo Central.', author: 'Justina Magdalena', license: '4.0', source: 'Zongo_falls_DR_Congo.jpg'),
@@ -72,6 +83,7 @@ class _SearchFormState extends State<SearchForm> {
   void initState() {
     super.initState();
     restore();
+    if (Api.autonomous && Api.session != null) unawaited(loadNews());
     legs.add({
       'origin': '', 'destination': '', 'departure': '',
     });
@@ -466,6 +478,14 @@ class _SearchFormState extends State<SearchForm> {
             subtitle: Text(detail(t)),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => go(context, Results(t)),
+          ),
+        ),
+      if (news.isNotEmpty) title('Actualités Mpepo'),
+      for (final item in news)
+        Card(
+          child: ListTile(
+            title: Text(item['title'] as String),
+            subtitle: Text(item['note'] as String),
           ),
         ),
       title('Découverte'),

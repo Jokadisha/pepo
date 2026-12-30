@@ -69,6 +69,8 @@ def password_hash(data, salt, previous=False):
 
 
 def issue(account):
+    if (store().get("office.blocks", account["uid"]) or {}).get("blocked"):
+        raise HTTPException(403, "Compte suspendu")
     session = secrets.token_urlsafe(32)
     store().change("sessions", digest(session), lambda _: {
         "uid": account["uid"], "expires": int(time()) + 30 * 86400, "verified": True,
@@ -81,6 +83,8 @@ def owner(request: Request):
     record = store().get("sessions", key)
     if not record or not record.get("verified") or record["expires"] <= time():
         raise HTTPException(401, "Connexion requise")
+    if (store().get("office.blocks", record["uid"]) or {}).get("blocked"):
+        raise HTTPException(403, "Compte suspendu")
     return record["uid"]
 
 

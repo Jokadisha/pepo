@@ -44,6 +44,16 @@ def create(token: str):
         return response
 
     api.include_router(router)
+    if os.environ.get("OFFICE_GATE") and os.environ.get("OFFICE_KEY"):
+        from app.features.administration.routes import router as office, records
+        api.include_router(office)
+
+        @api.get("/v1/account/news")
+        def news(uid: str = Depends(owner)):
+            return [
+                {k: r[k] for k in ("title", "category", "note")}
+                for r in records("marketing") if r.get("status") == "Publié"
+            ][:5]
 
     api.dependency_overrides[identity] = owner
     api.dependency_overrides[holds.operator] = owner
@@ -64,6 +74,9 @@ def create(token: str):
 if __name__ == "__main__":
     os.umask(0o077)
     config = Path("/run/config")
+    if (config / "office.key").exists() and (config / "office.gate").exists():
+        for part in ("gate", "key"):
+            os.environ["OFFICE_" + part.upper()] = (config / ("office." + part)).read_text().strip()
     creds = json.loads(Path("/run/travelport.json").read_text())
     for key in ("CLIENT_ID", "CLIENT_SECRET", "USERNAME", "PASSWORD", "PCC"):
         os.environ["TRAVELPORT_"+key] = creds[key]

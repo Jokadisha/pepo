@@ -25,3 +25,10 @@ smtp.json
 travelport.json
 **/config/operator
 *.symbols
+
+node_modules/
+.next/
+*.tsbuildinfo
+
+office.gate
+apps/backoffice/next-env.d.ts
