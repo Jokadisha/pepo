@@ -14,7 +14,7 @@ FORM = b"""<!doctype html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mpepo</title><h2>Mpepo Direction</h2>
 <form method="post" action="/"><label>Code temporaire du terminal<br>
-<input type="password" name="code" autocomplete="off" required maxlength="32"></label>
+<input type="password" name="code" autocomplete="off" required minlength="32" maxlength="32" pattern="[a-f0-9]{32}"></label>
 <p><button>Recevoir TECNO.p12</button></p></form></html>"""
 
 
@@ -25,7 +25,7 @@ class Download(BaseHTTPRequestHandler):
     def reply(self, status, data=b"", download=False):
         self.send_response(status)
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Referrer-Policy", "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
         if download:
@@ -44,13 +44,21 @@ class Download(BaseHTTPRequestHandler):
             self.reply(404)
 
     def do_POST(self):
-        if (self.path != "/" or self.headers.get("Host") != HOST
-                or self.headers.get("Origin") != "https://" + HOST
-                or self.headers.get("Content-Length") != "37"
-                or "Transfer-Encoding" in self.headers
-                or not secrets.compare_digest(self.rfile.read(37), self.server.expected)
-                or time.monotonic() >= self.server.deadline or self.server.used):
-            return self.reply(403)
+        def deny(reason):
+            print("Refus : " + reason, flush=True)
+            self.reply(403, ("Mpepo : " + reason + ". Revenez au formulaire.").encode())
+
+        if self.path != "/" or self.headers.get("Host") != HOST:
+            return deny("Adresse incorrecte")
+        if self.headers.get("Origin") != "https://" + HOST:
+            return deny("Origine du formulaire non reconnue")
+        if self.headers.get("Content-Length") != "37" or "Transfer-Encoding" in self.headers:
+            return deny("Format incorrect, 32 caractères attendus")
+        valid = secrets.compare_digest(self.rfile.read(37), self.server.expected)
+        if time.monotonic() >= self.server.deadline or self.server.used:
+            return deny("Code expiré ou déjà utilisé")
+        if not valid:
+            return deny("Code incorrect")
         self.server.used = True
         self.reply(200, self.server.bundle, True)
 
