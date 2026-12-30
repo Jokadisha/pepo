@@ -28,7 +28,8 @@ from .auth import (
     router,
     throttle,
 )
-from .operations import enabled, loyalty, supervision, totals
+from .operations import enabled, supervision, totals
+from app.features.loyalty import program
 
 
 def access(user, module):
@@ -58,10 +59,10 @@ def clients():
     ]
 
 
-def bookings():
+def bookings(finance=False):
     prefix = holds.namespace("")
     return [
-        dict(holds.public(row), client=owner[len(prefix) :], id=key)
+        dict(holds.public(row), reward=row.get("reward") if finance else None, client=owner[len(prefix) :], id=key)
         for owner, key, row in documents(prefix, True)
     ]
 
@@ -86,10 +87,9 @@ def listing(module: str, request: Request, user=STAFF):
             "support": sum(t["status"] != "Résolu" for t in records("support")),
         }
     if module == "customers":
-        points = {}
-        for b in bookings():
-            points.setdefault(b["client"], []).append(b)
-        return [dict(c, points=loyalty(points.get(c["id"], []))) for c in clients()]
+        ledger = program.snapshot()
+        at = program.now()
+        return [dict(c,**program.wallet(ledger[c["id"]],at)) for c in clients()]
     if module == "staff":
         return [
             {k: u[k] for k in ("id", "email", "role", "active")}
@@ -127,7 +127,7 @@ def listing(module: str, request: Request, user=STAFF):
         return bookings()
     if module in ("finance", "tickets"):
         result = []
-        for b in bookings():
+        for b in bookings(module == "finance"):
             if not b.get("locator"):
                 continue
             item = {
@@ -143,6 +143,8 @@ def listing(module: str, request: Request, user=STAFF):
                     "supplier_total",
                     "fee_state",
                     "issued_at",
+                    "redemption",
+                    "reward",
                 )
             }
             if module == "tickets":
@@ -353,3 +355,26 @@ def configure(data: Target, user=STAFF):
 
 def sales_enabled():
     return (store().get("office.config", "sales") or {}).get("enabled", True)
+
+
+class Settlement(BaseModel):
+    model_config = {"extra": "forbid"}
+    client: UUID
+    id: UUID
+    net: Decimal = Field(ge=0,decimal_places=2,max_digits=12)
+    discounted: bool = Field(strict=True)
+    low: bool = Field(strict=True)
+
+
+@router.post("/loyalty")
+def validate_margin(data:Settlement,user=STAFF):
+    access(user,"finance")
+    result=program.settle(str(data.client),str(data.id),int(data.net*100),data.discounted,data.low,user["email"])
+    audit(user["email"],"Marge fidélité validée",str(data.id))
+    return result
+
+
+@router.get("/loyalty")
+def cost(user=STAFF):
+    access(user,"finance")
+    return program.report(program.snapshot(),program.now())

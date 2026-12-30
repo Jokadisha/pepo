@@ -181,7 +181,7 @@ def pay(key: UUID, data: CardPayment, request: Request, uid: str = Depends(opera
         if not row:
             raise HTTPException(404, "Dossier inconnu")
         if row.get("currency") != data.currency or Decimal(
-            breakdown(row["total"],row["currency"])["total"]
+            row["redemption"]["due"] if row.get("redemption") else breakdown(row["total"],row["currency"])["total"]
         ) != Decimal(data.expected_total):
             raise HTTPException(409, "Devis différent")
         if (

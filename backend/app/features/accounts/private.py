@@ -26,6 +26,10 @@ class Credentials(Address):
     password: SecretStr = Field(min_length=8, max_length=16)
 
 
+class Registration(Credentials):
+    referral: str | None = Field(default=None, pattern="^[A-F0-9]{16}$")
+
+
 class Migration(Credentials):
     previous: SecretStr = Field(min_length=17, max_length=128)
 
@@ -106,13 +110,14 @@ def start(data, key, account):
 
 
 @router.post("/register")
-def register(data: Credentials):
+def register(data: Registration):
+    from app.features.loyalty.program import sponsor
     key = digest(data.email.casefold())
     throttle("registration", 40)
     if store().get("accounts", key):
         raise HTTPException(409, "Adresse indisponible")
     salt = secrets.token_hex(16)
-    return start(data, key, {"uid": str(uuid4()), "salt": salt,
+    return start(data, key, {"uid": str(uuid4()), "salt": salt, "sponsor":sponsor(data.referral),
                              "verifier": password_hash(data, salt)})
 
 
@@ -136,6 +141,9 @@ def verify(data: Verification):
         account = pending["account"]
         if old and (old["uid"] != account["uid"] or old.get("verified")):
             raise HTTPException(409, "Adresse indisponible")
+        if old is None:
+            from app.features.loyalty.program import now
+            account = {**account, "joined":now().isoformat()}
         return {**account, "verified": True}
 
     return issue(store().change("accounts", key, activate))

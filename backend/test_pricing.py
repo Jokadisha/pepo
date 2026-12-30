@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 
-from app.features.administration.operations import loyalty, totals
+from app.features.administration.operations import totals
 from app.features.payments.pricing import retail
 
 
@@ -36,4 +36,4 @@ def test_recognition():
         "USD": "12.50",
         "EUR": "12.50",
     }
-    assert loyalty([booking, issued, issued]) == 2
+

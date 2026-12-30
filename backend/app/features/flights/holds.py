@@ -58,8 +58,14 @@ def verify(data, total, unit):
 
 def public(row):
     result = {k:v for k,v in row.items() if k not in ("attempt","session","retail","payment_request")}
+    result.pop("reward", None)
     if row.get("retail"):
         result.update(row["retail"])
+    if row.get("redemption") and row.get("status")!="cancelled":
+        result["before_credit"]=result["total"]
+        result["total"]=row["redemption"]["due"]
+    elif row.get("status")=="cancelled":
+        result.pop("redemption",None)
     return result
 
 

@@ -5,6 +5,9 @@ import secrets
 from pathlib import Path
 
 import uvicorn
+from uuid import UUID
+from pydantic import BaseModel, Field
+from app.features.loyalty import program
 from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -15,6 +18,11 @@ from app.main import lifespan
 from app.features.accounts.private import owner, router
 
 PREFIX = "/v1/flights/travelport"
+
+
+class Redemption(BaseModel):
+    booking: UUID
+    points: int = Field(strict=True,ge=1)
 
 
 def create(token: str):
@@ -66,16 +74,11 @@ def create(token: str):
 
     @api.get("/v1/account/points")
     def balance(uid: str = Depends(owner)):
-        from app.features.administration.operations import loyalty
-        items=[]
-        cursor=""
-        while True:
-            batch=store().page(holds.namespace(uid),cursor,500)
-            items.extend(batch)
-            if len(batch)<500:
-                break
-            cursor=batch[-1]["id"]
-        return {"points":loyalty(items)}
+        return dict(program.wallet(program.snapshot()[uid],program.now()),referral=program.code(uid))
+
+    @api.post("/v1/account/redeem")
+    def use_credit(data: Redemption, uid: str = Depends(owner)):
+        return program.redeem(uid,str(data.booking),data.points)
 
     @api.get("/health")
     def health():

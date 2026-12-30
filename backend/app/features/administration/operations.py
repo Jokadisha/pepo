@@ -99,17 +99,6 @@ def workflow(data: Case, user=STAFF):
     return {"ok": True}
 
 
-def loyalty(rows):
-    # Virtual PP ledger, one point per unique ticket, no cash value.
-    issued = {
-        number
-        for r in rows
-        if r.get("status") == "ticketed_pp"
-        for number in r.get("tickets", [])
-    }
-    return len(issued)
-
-
 def totals(items):
     result = {}
     for row in items:

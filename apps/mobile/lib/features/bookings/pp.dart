@@ -12,6 +12,7 @@ class _PrivateHomeState extends State<PrivateHome> {
   bool busy = false, active = false, signup = false, hidden = true, quick = false;
   final email = TextEditingController();
   final password = TextEditingController();
+  final referral = TextEditingController();
   final repeat = TextEditingController();
   final otp = TextEditingController();
   final replacement = TextEditingController();
@@ -75,7 +76,7 @@ class _PrivateHomeState extends State<PrivateHome> {
   @override
   void dispose() {
     timer?.cancel();
-    for (final c in [email, password, repeat, otp, replacement, config]) {
+    for (final c in [email, password, referral, repeat, otp, replacement, config]) {
       c.dispose();
     }
     super.dispose();
@@ -133,6 +134,8 @@ class _PrivateHomeState extends State<PrivateHome> {
     try {
       final result = await Api.call(verifying ? 'account/verify' : signup ? 'account/register' : migration ? 'account/migrate' : 'account/login', {
         'email':email.text.trim(),
+        if (signup && !verifying && referral.text.trim().isNotEmpty)
+          'referral': referral.text.trim().toUpperCase(),
         if (verifying) ...{'challenge': challenge, 'code': otp.text}
         else ...{'password':secret, if (migration) 'previous':password.text},
       });
@@ -157,7 +160,7 @@ class _PrivateHomeState extends State<PrivateHome> {
         ApiError(code:400) => 'Code incorrect ou expiré. Vérifiez le dernier e-mail reçu.',
         ApiError(code:401) => 'Adresse ou mot de passe incorrect.',
         ApiError(code:409) => 'Adresse déjà utilisée. Connectez-vous.',
-        ApiError(code:422) => 'Vérifiez les informations saisies.',
+        ApiError(code:422) => signup ? 'Vérifiez votre adresse et le code de parrainage éventuel.' : 'Vérifiez les informations saisies.',
         ApiError(code:429) => 'Trop de tentatives. Patientez avant de réessayer.',
         ApiError(code:503) => 'Envoi de l’e-mail indisponible. Réessayez plus tard.',
         _ => 'Connexion impossible. Vérifiez votre réseau.',
@@ -209,6 +212,12 @@ class _PrivateHomeState extends State<PrivateHome> {
       TextField(controller: email, enabled: !busy, autocorrect: false, keyboardType: TextInputType.emailAddress,
         decoration: const InputDecoration(labelText: 'Adresse e-mail')),
       const SizedBox(height: 16),
+      if (signup) ...[
+        TextField(controller: referral, enabled: !busy, autocorrect: false,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(labelText: 'Code de parrainage (facultatif)')),
+        const SizedBox(height: 12),
+      ],
       TextField(controller: password, enabled: !busy, obscureText: hidden, autocorrect: false, enableSuggestions: false,
         onChanged: (v) {
           final legacy = !signup && v.runes.length > 16;
@@ -343,6 +352,44 @@ class PpRecord extends StatefulWidget {
 class _PpRecordState extends State<PpRecord> {
   late Json row = widget.initial;
   bool busy = false, uncertain = false;
+  final spend = TextEditingController();
+  late final Future<dynamic> balance = Api.call('account/points');
+
+  @override
+  void dispose() {
+    spend.dispose();
+    super.dispose();
+  }
+
+  Future<void> redeemPoints() async {
+    final n = int.tryParse(spend.text.trim());
+    if (busy || n == null || n <= 0) {
+      note(context, 'Indiquez un nombre entier de points positif.');
+      return;
+    }
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Utiliser ce crédit ?'),
+      content: Text('Déduire $n points (${(n / 100).toStringAsFixed(2)} USD) de ce dossier ? Une seule utilisation par réservation.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Retour')),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmer')),
+      ],
+    ));
+    if (!mounted || ok != true) return;
+    setState(() => busy = true);
+    try {
+      final result = await Api.call('account/redeem', {'booking': row['id'], 'points': n});
+      if (mounted) setState(() => row = {...row, 'redemption': result, 'total': result['due']});
+    } catch (e) {
+      if (mounted) {
+        if (e is! ApiError || e.code >= 500) setState(() => uncertain = true);
+        note(context, 'Crédit non confirmé. Vérifiez le dossier et le solde acquis avant cette réservation.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> refresh([bool cancel = false]) async {
     if (busy) return;
     setState(() => busy = true);
@@ -372,10 +419,24 @@ class _PpRecordState extends State<PpRecord> {
       if (row['adults'] != null) Text('Adultes · ${row["adults"]}'),
       for (final ticket in row['tickets'] ?? []) SelectableText('Billet de test · $ticket'),
       if (row['mpepo_fee'] != null) Text('Dont frais Mpepo (5 %) · ${row["mpepo_fee"]} ${row["currency"]}'),
+      if (row['redemption'] != null)
+        Text('Crédit fidélité déduit · ${row["redemption"]["credit"]} USD'),
       if (row['total'] != null) Text('${row["total"]} ${row["currency"]}'),
       const Text('Préproduction · Ne permet pas de voyager'),
     ]),
     if (busy) const LinearProgressIndicator(),
+    if (!uncertain && row['status'] == 'held' && row['currency'] == 'USD' &&
+        row['mpepo_fee'] != null && row['redemption'] == null)
+      FutureBuilder<dynamic>(future: balance, builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('Solde indisponible');
+        if (!snapshot.hasData || snapshot.data['points'] == 0) return const SizedBox.shrink();
+        return Column(children: [
+          Text('Solde · ${snapshot.data["points"]} points. Seuls les points acquis avant ce dossier sont utilisables.'),
+          TextField(controller: spend, enabled: !busy, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Points à utiliser (100 = 1 USD)')),
+          action('Appliquer le crédit', busy ? null : redeemPoints),
+        ]);
+      }),
     action('Actualiser le dossier', busy ? null : () => refresh()),
     if (!uncertain && row['status'] == 'held')
       OutlinedButton(onPressed: busy ? null : () async {

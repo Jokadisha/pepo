@@ -29,7 +29,7 @@ export default function Aftercare({
       {r.mpepo_fee && (
         <p>
           Fournisseur {r.supplier_total} · Frais Mpepo inclus {r.mpepo_fee} ·
-          Total {r.total} {r.currency}. Frais non encaissés en test.
+          {r.redemption && <>Crédit fidélité −{r.redemption.credit} USD · </>} Total {r.total} {r.currency}. Frais non encaissés en test.
         </p>
       )}
       {m === "tickets" &&

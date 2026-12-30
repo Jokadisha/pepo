@@ -179,3 +179,17 @@ def test_cases_and_push(office, monkeypatch):
     monkeypatch.setenv("MPEPO_FCM_PP", "1")
     assert office.post("push/" + key).is_success
     assert office.post("push/" + key).status_code == 409 and len(sent) == 1
+
+
+def test_loyalty_finance(office):
+    from uuid import uuid4
+    from app.features.payments.pricing import breakdown
+    assert office.get("loyalty").status_code==401
+    enroll(office)
+    uid,key=str(uuid4()),str(uuid4())
+    store().change(namespace(uid),key,lambda _:dict(id=key,status="ticketed_pp",tickets=["A"],retail=breakdown("200","USD"),currency="USD",locator="ABC123"))
+    data=dict(id=key,client=uid,net="9.50",discounted=False,low=False)
+    assert office.post("loyalty",json=data).json()["points"]==95
+    assert office.get("loyalty").json()["outstanding"]==95
+    assert office.get("list/finance").json()[0]["reward"]["net"]==950
+    assert office.post("loyalty",json=data).status_code==409

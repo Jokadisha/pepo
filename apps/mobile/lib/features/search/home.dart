@@ -63,11 +63,11 @@ class _SearchFormState extends State<SearchForm> {
   final legs = <Json>[];
   final recent = <Json>[];
   List<Json> news = const [];
-  int? points;
+  Json? wallet;
   Future<void> loadPoints() async {
     try {
       final data = await Api.call('account/points') as Json;
-      if (mounted) setState(() => points = data['points'] as int);
+      if (mounted) setState(() => wallet = data);
     } catch (_) {
       // Ancien serveur ou connexion interrompue.
     }
@@ -552,8 +552,19 @@ class _SearchFormState extends State<SearchForm> {
           SizedBox(height: 12),
           Text('Points Mpepo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22)),
           SizedBox(height: 6),
-          Text(points == null ? 'Solde indisponible' : '$points point(s) · 1 par billet émis en test, sans valeur monétaire.',
-            style: TextStyle(color: Colors.white, height: 1.45)),
+          if (wallet == null)
+            const Text('Solde indisponible', style: TextStyle(color: Colors.white))
+          else ...[
+            Text('${wallet!["tier"]} · ${wallet!["points"]} points · ${wallet!["credit"]} USD',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            if (wallet!['expires'] != null)
+              Text('Expiration le ${wallet!["expires"].toString().split("T").first}',
+                style: const TextStyle(color: Colors.white)),
+            const Text('100 points = 1 USD sur une prochaine réservation. Parrainez un proche et gagnez 200 points après validation de son adresse.',
+              style: TextStyle(color: Colors.white, height: 1.45)),
+            SelectableText('Code · ${wallet!["referral"]}', style: const TextStyle(color: Colors.white)),
+          ],
+          TextButton(onPressed: loadPoints, child: const Text('Actualiser le solde', style: TextStyle(color: Colors.white))),
         ]),
       ),
     ]),

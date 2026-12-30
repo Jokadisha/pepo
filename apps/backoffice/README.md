@@ -64,7 +64,7 @@ sudo docker exec -it mpepo-mobile-pp sh -c 'export MPEPO_STORE=local MPEPO_DB=/d
   Les simulations utilisent le même taux fixe que le prix mobile. L’export CSV reprend les dossiers filtrés.
 - Seuls les comptes vérifiés apparaissent. Recherche exacte par e-mail haché. La suspension invalide les sessions mobiles.
 - La validation de publication affiche les cinq dernières campagnes par ordre de modification sur la prochaine ouverture
-  de l’accueil Flutter mis à jour. Envoi push public facultatif après confirmation. Un point PP par billet distinct. Support interne uniquement.
+  de l’accueil Flutter mis à jour. Envoi push public facultatif après confirmation. Support interne uniquement.
 - Configuration de la prise de réservations du personnel et journal des 100 derniers événements. Les indicateurs de
   configuration ne prouvent pas la disponibilité des fournisseurs. Pagination côté navigateur pour la préproduction.
 - Avant usage élargi, prévoir assistance en cas de perte simultanée du second facteur et des codes,
@@ -95,3 +95,28 @@ Vérifier les fichiers avant déploiement, une configuration incomplète bloque 
   permet un nouvel enrôlement et révoque les sessions existantes. Un nouveau jeu est délivré après confirmation.
   Une invitation expirée non activée peut être recréée avec la même adresse depuis Personnel.
 - Supervision affiche des mesures locales et les états de configuration. Elle ne vérifie pas les droits du PCC.
+
+### Fidélité USD en préproduction
+
+Dans Finances, ouvrir un dossier émis en USD et valider une seule fois sa marge
+nette en dollars. Les 5 % regroupent marge et frais et constituent un plafond.
+Déduire frais de dossier, taxes, assurances, crédits et coûts directs. Une offre
+déjà remisée est exclue. Cocher manuellement la basse saison selon le départ.
+L’action conserve l’opérateur et les paramètres dans le dossier.
+
+Le niveau dépend des marges validées dans les 12 mois précédant la validation,
+heure de Kinshasa. Bronze sous 200 USD, Argent dès 200 (×1,5), Or dès 600 (×2).
+Multiplier la marge par 10, appliquer le niveau, doubler en basse saison puis
+arrondir au point le plus proche (demi vers le haut). Maximum 1 000 par dossier.
+Si le coût facial des gains, bonus inclus, dépasse 15 % de la marge du mois
+clos, le mois suivant utilise 8 points par dollar. Sinon retour à 10, y compris
+si le ratio est indéfini. Cible 12–15 %. Les scénarios de consommation à
+60/70/80 % sont des estimations à valider avant toute écriture comptable.
+
+Une nouvelle inscription vérifiée par OTP rapporte 100 points et son éventuel
+parrain reçoit 200 points. Aucun bonus rétroactif. Le solde expire 12 mois
+calendaires après le dernier gain. Le client applique ses points antérieurs en
+une fois sur un nouveau dossier USD réservé avant émission. Chaque point enlève
+0,01 USD du montant client. Une annulation confirmée libère le crédit encore
+valide. Le montant fournisseur Travelport PP reste inchangé. Aucun encaissement
+réel. Seuls les dossiers aériens du backend mobile SQLite sont raccordés.

@@ -1,3 +1,4 @@
+import { LoyaltyReport, LoyaltyForm } from "./Loyalty";
 import Aftercare from "./Aftercare";
 import { useState } from "react";
 import { api, form, Field, date, Row, Dialog, useAction } from "./shared";
@@ -25,8 +26,24 @@ const configs: Record<
     ["À contrôler", "Examiné"],
   ],
   customers: [
-    ["Identifiant client", "Points PP", "Compte"],
-    (r) => [r.id, String(r.points), r.status],
+    [
+      "Identifiant client",
+      "Niveau",
+      "Marge sur 12 mois",
+      "Points",
+      "Crédit USD",
+      "Expiration",
+      "Compte",
+    ],
+    (r) => [
+      r.id,
+      r.tier,
+      r.margin + " $",
+      String(r.points),
+      r.credit,
+      r.expires ? new Date(r.expires).toLocaleDateString("fr-FR") : "—",
+      r.status,
+    ],
     "Trouver par e-mail",
   ],
   finance: [
@@ -35,7 +52,9 @@ const configs: Record<
       "Base",
       "Frais prévus",
       "Frais à l’émission PP",
-      "Total client",
+      "Crédit points",
+      "Net client",
+      "Points attribués",
       "État fournisseur",
       "Rapprochement",
     ],
@@ -44,7 +63,9 @@ const configs: Record<
       r.supplier_total || "—",
       r.mpepo_fee || "—",
       r.status === "ticketed_pp" ? r.mpepo_fee || "—" : "—",
+      r.redemption?.credit || "—",
       price(r),
+      String(r.reward?.points ?? "—"),
       status(r.status),
       r.review?.status || "À rapprocher",
     ],
@@ -131,6 +152,7 @@ export default function Records({
   const linked = ["finance", "tickets"].includes(m);
   return (
     <>
+      {m === "finance" && <LoyaltyReport data={data} />}
       {m === "settings" && (
         <button
           className="mb-4"
@@ -320,6 +342,9 @@ export default function Records({
                       done={done}
                       run={run}
                     />
+                  )}
+                  {m === "finance" && (
+                    <LoyaltyForm item={row} busy={busy} run={run} done={done} />
                   )}
                   <p>{row.note}</p>
                   {m === "marketing" &&

@@ -177,3 +177,17 @@ def test_smtp_message(tmp_path, monkeypatch):
     assert sent[0]["To"] == "reader@example.org"
     assert sent[0]["From"] == "account@example.org"
     assert "001234" in sent[0].get_content()
+
+
+def test_referral_after_verification():
+    with TestClient(create("x"*40)) as c:
+        account(c)
+        before=c.get("/v1/account/points").json()
+        assert before["points"]==100
+        data=dict(email="new@example.org",password="random-pass-123",referral=before["referral"])
+        pending=c.post("/v1/account/register",json=data).json()
+        assert c.get("/v1/account/points").json()["points"]==100
+        proof=dict(pending,email=data["email"],code=mailbox[data["email"]])
+        assert c.post("/v1/account/verify",json=proof).status_code==200
+        assert c.post("/v1/account/verify",json=proof).status_code>=400
+        assert c.get("/v1/account/points").json()["points"]==300
