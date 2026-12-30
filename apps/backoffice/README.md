@@ -59,12 +59,39 @@ sudo docker exec -it mpepo-mobile-pp sh -c 'export MPEPO_STORE=local MPEPO_DB=/d
 - Recherche PP, vérification tarifaire, réservation sans paiement, contrôle et annulation utilisent le fournisseur existant.
   Vérifier les opérations incertaines dans Travelport avant toute reprise.
 - Billetterie et finance lisent les dossiers avec PNR. Les annotations internes ne déclenchent aucune opération bancaire.
-  Aucune émission, réémission, annulation de billet, collecte de carte ou remboursement automatique.
-  Les règles tarifaires restent des simulations. L’export CSV reprend les dossiers filtrés.
+  La Direction peut demander une émission PP avec une carte agréée configurée sur le serveur uniquement.
+  Réémission et remboursement suivent un circuit interne avec séparation des rôles et justificatif externe.
+  Les simulations utilisent le même taux fixe que le prix mobile. L’export CSV reprend les dossiers filtrés.
 - Seuls les comptes vérifiés apparaissent. Recherche exacte par e-mail haché. La suspension invalide les sessions mobiles.
 - La validation de publication affiche les cinq dernières campagnes par ordre de modification sur la prochaine ouverture
-  de l’accueil Flutter mis à jour. Aucun envoi push ni crédit de points. Support interne uniquement.
+  de l’accueil Flutter mis à jour. Envoi push public facultatif après confirmation. Un point PP par billet distinct. Support interne uniquement.
 - Configuration de la prise de réservations du personnel et journal des 100 derniers événements. Les indicateurs de
   configuration ne prouvent pas la disponibilité des fournisseurs. Pagination côté navigateur pour la préproduction.
-- Avant usage élargi, prévoir procédure de récupération MFA et de renouvellement des invitations expirées,
+- Avant usage élargi, prévoir assistance en cas de perte simultanée du second facteur et des codes,
   rotation des clés, rétention des sessions et journaux, pagination serveur et revue des droits.
+
+## Prix et intégrations PP
+
+Le montant fournisseur constaté est conservé séparément. Le supplément global de 5 % inclut marge et frais.
+Calcul sur le total du dossier taxes comprises, arrondi commercial une seule fois à la précision de la devise.
+Aucun supplément par tronçon ni montant fixe. Les anciens dossiers sans prix figé nécessitent un nouveau devis
+avant émission administrative. Les billets historiques ne sont pas refacturés. Le tableau cumule les frais
+théoriques des émissions PP par devise. Le fournisseur reçoit uniquement son propre tarif. Il manque un canal
+d’encaissement commercial habilité pour les frais. Ne pas utiliser en production.
+
+Les options serveur suivantes sont désactivées par défaut. Pour les activer après validation des habilitations,
+utiliser des fichiers privés 600 hors Git dans le dossier config déjà monté en lecture seule, avec office.key et office.gate.
+Dans integrations-pp.json définir uniquement les booléens ticketing et push selon les services autorisés.
+Vérifier les fichiers avant déploiement, une configuration incomplète bloque le démarrage.
+
+- ticketing requiert approved-test-cards.json, avec une entrée visa ou mastercard contenant les chaînes
+  holder, expiry (MMAA) et number de la carte fournie par Travelport pour la sandbox uniquement. Aucune vraie carte,
+  aucun CVV. Après une réponse incertaine, vérifier le dossier chez le fournisseur avant toute reprise.
+- push requiert firebase-push-pp.json (identité technique Firebase du projet PP autorisée à envoyer des notifications).
+  Pour Android, compiler avec MPEPO_FCM_APP_ID, MPEPO_FCM_PROJECT, MPEPO_FCM_SENDER et MPEPO_FCM_API_KEY
+  en paramètres dart-define issus du projet client PP. Ne jamais embarquer l’identité serveur. Le profil permet
+  l’abonnement public de l’appareil. Un seul envoi générique par campagne publiée. Aucun PNR ni contenu client.
+- Codes MFA de secours à stocker hors ligne à l’activation. Après vérification du mot de passe, un code à usage unique
+  permet un nouvel enrôlement et révoque les sessions existantes. Un nouveau jeu est délivré après confirmation.
+  Une invitation expirée non activée peut être recréée avec la même adresse depuis Personnel.
+- Supervision affiche des mesures locales et les états de configuration. Elle ne vérifie pas les droits du PCC.

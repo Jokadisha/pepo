@@ -291,6 +291,7 @@ class _PpReviewState extends State<PpReview> {
         else ...[
           panel([
             if (q['changed'] == true) Text('Tarif modifié depuis la recherche · ${widget.offer["total"]} ${widget.offer["currency"]} auparavant'),
+            if (q['mpepo_fee'] != null) Text('Tarif fournisseur ${q["supplier_total"]} · Frais Mpepo inclus (5 %) ${q["mpepo_fee"]} ${q["currency"]}'),
             title('Total vérifié · ${q["total"]} ${q["currency"]}'),
             const Text('Tarif valable 3 minutes maximum. La confirmation transmet les informations à Travelport en préproduction. Aucun débit ni émission de billet.'),
           ]),
@@ -321,6 +322,9 @@ class _PpHistoryState extends State<PpHistory> {
 }
 
 String _status(String state) => switch (state) {
+  'ticketed_pp' => 'Billet émis en test',
+  'ticket_pending' => 'Émission en cours',
+  'payment_pending' => 'Paiement en cours',
   'held' => 'Réservation · Sans billet',
   'cancelled' => 'Réservation annulée',
   'price_changed' => 'Tarif modifié · Relancez la recherche',
@@ -366,6 +370,8 @@ class _PpRecordState extends State<PpRecord> {
             title: Text('${s["flight"]} · ${routeName(s)}'),
             subtitle: Text('${s["depart"]} – ${s["arrive"]}'.replaceAll('T',' '))),
       if (row['adults'] != null) Text('Adultes · ${row["adults"]}'),
+      for (final ticket in row['tickets'] ?? []) SelectableText('Billet de test · $ticket'),
+      if (row['mpepo_fee'] != null) Text('Dont frais Mpepo (5 %) · ${row["mpepo_fee"]} ${row["currency"]}'),
       if (row['total'] != null) Text('${row["total"]} ${row["currency"]}'),
       const Text('Préproduction · Ne permet pas de voyager'),
     ]),

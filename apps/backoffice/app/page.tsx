@@ -33,7 +33,7 @@ const nav: Record<string, [string, typeof Menu, string]> = {
   tickets: [
     "Billetterie",
     Ticket,
-    "Contrôle des billets existants · Émission désactivée",
+    "Billets et opérations après-vente · Travelport PP",
   ],
   customers: [
     "Clients",
@@ -48,7 +48,7 @@ const nav: Record<string, [string, typeof Menu, string]> = {
   pricing: [
     "Tarification",
     Percent,
-    "Simulations de marge et frais · Sans effet sur les prix mobiles",
+    "Taux unique sur chaque émission · Marge et frais réunis de 5 %",
   ],
   staff: [
     "Personnel",
@@ -93,6 +93,12 @@ function Dashboard({ d }: { d: Row }) {
           );
         })}
       </div>
+      {Object.entries(d.fees || {}).map(([c, v]) => (
+        <p className="mb-4" key={c}>
+          Frais calculés sur billets émis en test · {String(v)} {c} · non
+          encaissés
+        </p>
+      ))}
       <div className="grid2">
         <article className="panel">
           <small>RÉSEAU</small>

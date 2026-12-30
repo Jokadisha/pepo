@@ -54,6 +54,10 @@ export default function Booking({ done }: { done: (s: string) => void }) {
         <h2>
           {quote.changed ? "Tarif modifié • " : ""}
           {price(quote)}
+          <small>
+            {" "}
+            · dont {quote.mpepo_fee} {quote.currency} de frais Mpepo (5 %)
+          </small>
         </h2>
         <p>Offre valable 3 minutes. Passagers de test uniquement.</p>
         {Array.from({ length: adults }, (_, i) => (

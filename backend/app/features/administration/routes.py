@@ -4,16 +4,18 @@ import json
 import sqlite3
 from collections import Counter
 from contextlib import closing
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 from time import time
 from uuid import UUID, uuid4
 
+from fastapi import Request
+from pydantic import BaseModel, Field
+
 from app.core.store import store
 from app.features.flights import holds, travelport
 from app.features.flights.workbench import CheckRequest
-from fastapi import Request
-from pydantic import BaseModel, Field
+from app.features.payments.pricing import breakdown
 
 from .auth import (
     PERMISSIONS,
@@ -26,6 +28,7 @@ from .auth import (
     router,
     throttle,
 )
+from .operations import enabled, loyalty, supervision, totals
 
 
 def access(user, module):
@@ -64,7 +67,7 @@ def bookings():
 
 
 @router.get("/list/{module}")
-def listing(module: str, user=STAFF):
+def listing(module: str, request: Request, user=STAFF):
     access(user, module)
     if module == "dashboard":
         items = bookings()
@@ -76,13 +79,17 @@ def listing(module: str, user=STAFF):
                 routes[legs[0]["origin"] + " → " + legs[-1]["destination"]] += 1
         return {
             "count": len(items),
+            "fees": totals(items) if user["role"] in ("Direction", "Finance") else {},
             "clients": len(clients()),
             "stats": stats,
             "routes": routes.most_common(6),
             "support": sum(t["status"] != "Résolu" for t in records("support")),
         }
     if module == "customers":
-        return clients()
+        points = {}
+        for b in bookings():
+            points.setdefault(b["client"], []).append(b)
+        return [dict(c, points=loyalty(points.get(c["id"], []))) for c in clients()]
     if module == "staff":
         return [
             {k: u[k] for k in ("id", "email", "role", "active")}
@@ -104,6 +111,7 @@ def listing(module: str, user=STAFF):
         return {
             "sales": sales_enabled(),
             "services": {
+                **supervision(request),
                 "SQLite": "Connectée",
                 "Travelport": "Préproduction",
                 "SMTP": "Configuré"
@@ -123,10 +131,26 @@ def listing(module: str, user=STAFF):
             if not b.get("locator"):
                 continue
             item = {
-                k: b.get(k) for k in ("id", "locator", "total", "currency", "status")
+                k: b.get(k)
+                for k in (
+                    "id",
+                    "client",
+                    "locator",
+                    "total",
+                    "currency",
+                    "status",
+                    "mpepo_fee",
+                    "supplier_total",
+                    "fee_state",
+                    "issued_at",
+                )
             }
             if module == "tickets":
                 item["tickets"] = b.get("tickets", [])
+            item["canIssue"] = (
+                enabled() and user["role"] == "Direction" and bool(b.get("mpepo_fee"))
+            )
+            item["case"] = store().get("office.aftercare", b["id"])
             item["review"] = store().get("office." + module, b["id"])
             result.append(item)
         return result
@@ -230,21 +254,22 @@ def note(module: str, data: Note, user=STAFF):
 class Rule(BaseModel):
     title: str = Field(min_length=2, max_length=100)
     currency: str = Field(pattern="^[A-Z]{3}$")
-    percent: Decimal = Field(ge=0, le=100, decimal_places=2)
-    fee: Decimal = Field(ge=0, le=1000000, decimal_places=2)
-    base: Decimal = Field(gt=0, le=10000000, decimal_places=2)
+    model_config = {"extra": "forbid"}
+    base: Decimal = Field(gt=0, le=10000000, decimal_places=4)
 
 
 @router.post("/pricing")
 def pricing(data: Rule, user=STAFF):
     access(user, "pricing")
-    value = data.base * (1 + data.percent / 100) + data.fee
+    split = breakdown(data.base, data.currency)
     return add(
         "pricing",
-        dict(
-            data.model_dump(mode="json"),
-            final=str(value.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)),
-        ),
+        {
+            **data.model_dump(mode="json"),
+            "percent": "5",
+            "fee": split["mpepo_fee"],
+            "final": split["total"],
+        },
         user,
     )
 

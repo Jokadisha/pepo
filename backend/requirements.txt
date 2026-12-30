@@ -8,3 +8,4 @@ tzdata
 
 pyotp==2.9.0
 cryptography>=44
+Babel==2.17.0

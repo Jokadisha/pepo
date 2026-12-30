@@ -32,3 +32,6 @@ node_modules/
 
 office.gate
 apps/backoffice/next-env.d.ts
+integrations-pp.json
+approved-test-cards.json
+firebase-push-pp.json

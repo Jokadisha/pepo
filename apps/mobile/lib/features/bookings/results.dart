@@ -103,6 +103,8 @@ class _ResultsState extends State<Results> {
               const Text('Offre de préproduction en consultation uniquement.'),
 
           ],
+          if (offer['mpepo_fee'] != null)
+            Text('Frais Mpepo inclus (5 %) · ${offer["mpepo_fee"]} ${offer["currency"]}'),
           title('Total · ${offer["total"]} ${offer["currency"]}'),
           if (Api.autonomous && offer['offer_id'] != null)
             action('Ajouter les passagers', () => Navigator.pop(context, true)),

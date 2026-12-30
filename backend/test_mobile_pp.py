@@ -88,11 +88,12 @@ def test_pnr_flow(monkeypatch):
         original = {"currency": "USD", "total": "260", "outbound": [{"flight":"XX1"}], "inbound":[]}
         key = provider.remember(account(client), "offer", (("catalog", [("o", "p")]), original, 1))
         price = client.post(PREFIX + "/price", json={"offer_id":key}).json()
-        assert price["changed"] and Decimal(price["total"]) == 270
+        assert price["changed"] and Decimal(price["total"]) == Decimal("283.50") and price["supplier_total"] == "270"
         assert ("POST", BOOK+"wb") not in calls
         path = PREFIX + "/holds"
         for _ in range(2):
             result = client.post(path, json={"email":"a@example.org","prefix":"243","phone":"810000000","passengers":[{"given":"Jane","surname":"Doe"}],"quote_id":price["quote_id"]}).json()
+            assert result["mpepo_fee"] == "13.50" and result["total"] == price["total"]
             assert result["locator"] == "PP1234" and result["status"] == "held"
         assert calls.count(("POST", BOOK+"wb")) == 1
         assert client.get(path).json()[0]["outbound"] == original["outbound"]

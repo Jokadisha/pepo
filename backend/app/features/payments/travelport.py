@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.store import store
+from app.features.payments.pricing import breakdown
 from app.features.flights.holds import BOOK, namespace, operator, public, verify
 from app.features.flights.travelport import AIR, PARSE_ERRORS, invalid
 from app.features.flights.workbench import EMPTY, SESSION
@@ -23,7 +24,7 @@ class CardPayment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID
     brand: Literal["visa", "mastercard"]
-    expected_total: str = Field(pattern=r"^[0-9]{1,10}(\.[0-9]{1,2})?$")
+    expected_total: str = Field(pattern=r"^[0-9]{1,11}(\.[0-9]{1,2})?$")
     currency: Literal["GBP", "USD", "EUR", "CDF"]
 
 
@@ -180,7 +181,7 @@ def pay(key: UUID, data: CardPayment, request: Request, uid: str = Depends(opera
         if not row:
             raise HTTPException(404, "Dossier inconnu")
         if row.get("currency") != data.currency or Decimal(
-            row.get("total", "0")
+            breakdown(row["total"],row["currency"])["total"]
         ) != Decimal(data.expected_total):
             raise HTTPException(409, "Devis différent")
         if (
@@ -220,4 +221,6 @@ def pay(key: UUID, data: CardPayment, request: Request, uid: str = Depends(opera
             502,
             "Paiement ou émission non confirmé. Vérifier le dossier avant toute reprise.",
         ) from None
-    return public(save(status="ticketed_pp", tickets=tickets))
+    receipt = row.get("retail") or breakdown(row["total"], row["currency"])
+    return public(save(status="ticketed_pp", tickets=tickets, retail=receipt,
+                       issued_at=datetime.now(UTC).isoformat(), fee_state="not_collected_pp"))

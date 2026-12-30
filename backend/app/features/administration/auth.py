@@ -7,11 +7,12 @@ from time import time, time_ns
 from uuid import uuid4
 
 import pyotp
-from app.core.store import store
-from app.features.accounts.private import digest, password_hash, throttle
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
+
+from app.core.store import store
+from app.features.accounts.private import digest, password_hash, throttle
 
 ALL = [
     "dashboard",
@@ -102,7 +103,12 @@ def invite(data, actor):
     )
 
     def create(old):
-        require(not old, 409, "Compte déjà créé")
+        require(
+            not old
+            or (old["active"] and "secret" not in old and old["until"] < time()),
+            409,
+            "Compte déjà créé",
+        )
         return record
 
     store().change("office.staff", key, create)
@@ -215,6 +221,14 @@ def verify(data: Code):
         audit(user["email"], "Code refusé")
         raise HTTPException(401, "Code incorrect ou expiré")
 
+    recovery = (
+        [secrets.token_hex(12) for _ in range(6)]
+        if update or "recovery" not in user
+        else []
+    )
+    if recovery:
+        update["recovery"] = [digest(v) for v in recovery]
+
     def activate(current):
         require(
             current == user and current.get("last", -1) < now // 30,
@@ -232,7 +246,7 @@ def verify(data: Code):
         lambda _: {"id": key, "version": active["version"], "until": now + 8 * 3600},
     )
     audit(user["email"], "Connexion MFA")
-    return {"token": token}
+    return {"token": token, "recovery": recovery}
 
 
 @router.post("/logout")
@@ -264,3 +278,47 @@ if __name__ == "__main__":
             "temporary"
         ]
     )
+
+
+class Recovery(Step):
+    recovery: str = Field(pattern="^[a-f0-9]{24}$")
+
+
+@router.post("/recover")
+def recover(data: Recovery):
+    """Password challenge plus one-time recovery code permits TOTP replacement only."""
+    row, user = pending(data)
+    key = row["id"]
+    throttle("office-code-" + key, 6, 300)
+    require("secret" in user and "new" not in row)
+    require(
+        any(
+            secrets.compare_digest(digest(data.recovery), h)
+            for h in user.get("recovery", [])
+        ),
+        403,
+    )
+    secret = pyotp.random_base32()
+
+    def consume(old):
+        require(old == user, 409)
+        return dict(
+            old,
+            version=str(uuid4()),
+            recovery=[v for v in old["recovery"] if v != digest(data.recovery)],
+        )
+
+    updated = store().change("office.staff", key, consume)
+    store().change(
+        "office.pending",
+        digest(data.challenge),
+        lambda _: dict(
+            row,
+            version=updated["version"],
+            new={"secret": cipher().encrypt(secret.encode()).decode()},
+        ),
+    )
+    audit(user["email"], "Réinitialisation MFA")
+    return {
+        "uri": pyotp.TOTP(secret).provisioning_uri(user["email"], issuer_name="Mpepo")
+    }

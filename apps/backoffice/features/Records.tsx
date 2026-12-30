@@ -1,3 +1,4 @@
+import Aftercare from "./Aftercare";
 import { useState } from "react";
 import { api, form, Field, date, Row, Dialog, useAction } from "./shared";
 import Booking, { price, route } from "./Booking";
@@ -24,14 +25,25 @@ const configs: Record<
     ["À contrôler", "Examiné"],
   ],
   customers: [
-    ["Identifiant client", "Compte"],
-    (r) => [r.id, r.status],
+    ["Identifiant client", "Points PP", "Compte"],
+    (r) => [r.id, String(r.points), r.status],
     "Trouver par e-mail",
   ],
   finance: [
-    ["PNR", "Valeur du dossier", "État fournisseur", "Rapprochement"],
+    [
+      "PNR",
+      "Base",
+      "Frais prévus",
+      "Frais à l’émission PP",
+      "Total client",
+      "État fournisseur",
+      "Rapprochement",
+    ],
     (r) => [
       r.locator,
+      r.supplier_total || "—",
+      r.mpepo_fee || "—",
+      r.status === "ticketed_pp" ? r.mpepo_fee || "—" : "—",
       price(r),
       status(r.status),
       r.review?.status || "À rapprocher",
@@ -40,7 +52,7 @@ const configs: Record<
     ["À rapprocher", "Écart constaté", "Rapproché"],
   ],
   pricing: [
-    ["Règle", "Base", "Marge", "Frais", "Simulation", "Statut"],
+    ["Simulation", "Base", "Taux global", "Frais inclus", "Total", "Statut"],
     (r) => [
       r.title,
       r.base,
@@ -300,7 +312,38 @@ export default function Records({
                       <b>{h}</b> · {cells(row)[i]}
                     </p>
                   ))}
+                  {linked && (
+                    <Aftercare
+                      module={m}
+                      item={row}
+                      busy={busy}
+                      done={done}
+                      run={run}
+                    />
+                  )}
                   <p>{row.note}</p>
+                  {m === "marketing" &&
+                    row.status === "Publié" &&
+                    (row.push ? (
+                      <p>Notification · {row.push}</p>
+                    ) : (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "Notifier tous les appareils abonnés aux actualités de préproduction ?",
+                            )
+                          )
+                            run(async () => {
+                              await api("push/" + row.id, {});
+                              done("Notification acceptée par Firebase");
+                            });
+                        }}
+                      >
+                        Envoyer une notification publique
+                      </button>
+                    ))}
                   <p>{row.review?.comment || row.comment}</p>
                   {m === "bookings" && (
                     <>
@@ -437,16 +480,17 @@ export default function Records({
                             name="currency"
                             pattern="[A-Z]{3}"
                           />
-                          {["Base", "Marge (%)", "Frais"].map((k, i) => (
-                            <Field
-                              key={k}
-                              label={k}
-                              name={["base", "percent", "fee"][i]}
-                              type="number"
-                              min="0"
-                              step=".01"
-                            />
-                          ))}
+                          <Field
+                            name="base"
+                            label="Total fournisseur, taxes incluses"
+                            type="number"
+                            step="0.0001"
+                            min="0.0001"
+                          />
+                          <p>
+                            Marge et frais réunis · 5 % du tarif fournisseur,
+                            sans supplément fixe.
+                          </p>
                         </>
                       )}
                       {["support", "marketing"].includes(m) && (

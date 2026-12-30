@@ -53,10 +53,13 @@ async function handler(
     });
     const data = await upstream.json();
     const login = upstream.ok && path === "verify" && !!data.token;
-    const res = NextResponse.json(login ? { ok: true } : data, {
-      status: upstream.status,
-      headers: { "Cache-Control": "no-store" },
-    });
+    const res = NextResponse.json(
+      login ? { ok: true, recovery: data.recovery } : data,
+      {
+        status: upstream.status,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
     if (
       login ||
       path === "logout" ||

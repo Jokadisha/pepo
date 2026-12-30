@@ -10,6 +10,38 @@ class _ProfileState extends State<Profile> {
   final name = TextEditingController();
   final email = TextEditingController();
   bool ready = false;
+  bool updatingPush = false;
+  static const pushApp = String.fromEnvironment('MPEPO_FCM_APP_ID');
+  Future<void> push(bool subscribe) async {
+    setState(() => updatingPush = true);
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(options: const FirebaseOptions(
+          appId: pushApp,
+          projectId: String.fromEnvironment('MPEPO_FCM_PROJECT'),
+          messagingSenderId: String.fromEnvironment('MPEPO_FCM_SENDER'),
+          apiKey: String.fromEnvironment('MPEPO_FCM_API_KEY'),
+        ));
+      }
+      final messaging = FirebaseMessaging.instance;
+      if (subscribe) {
+        final permission = await messaging.requestPermission();
+        if (permission.authorizationStatus != AuthorizationStatus.authorized) {
+          if (mounted) note(context, 'Autorisez les notifications dans les réglages du téléphone.');
+          return;
+        }
+        await messaging.subscribeToTopic('mpepo_pp_news');
+      } else {
+        await messaging.unsubscribeFromTopic('mpepo_pp_news');
+      }
+      if (mounted) note(context, subscribe ? 'Actualités activées sur cet appareil.' : 'Abonnement désactivé.');
+    } catch (_) {
+      if (mounted) note(context, 'Impossible de mettre à jour les notifications.');
+    } finally {
+      if (mounted) setState(() => updatingPush = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -81,6 +113,17 @@ class _ProfileState extends State<Profile> {
     panel([
       link(Icons.confirmation_number_outlined, 'Mes réservations', const PpHistory()),
       link(Icons.notifications_none, 'Notifications', const Inbox()),
+      if (pushApp.isNotEmpty && Api.autonomous)
+        ListTile(title: const Text('Actualités sur cet appareil'),
+          subtitle: const Text('Notifications publiques, même après déconnexion'),
+          onTap: updatingPush ? null : () async {
+            final answer = await sheet<bool>(context, 'Notifications publiques',
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                action('Activer', () => Navigator.pop(context, true)),
+                OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Désactiver')),
+              ]));
+            if (answer != null && mounted) await push(answer);
+          }),
       link(Icons.badge_outlined, 'Mes documents', const Documents()),
       link(Icons.headset_mic_outlined, 'Assistance', const Help()),
     ]),

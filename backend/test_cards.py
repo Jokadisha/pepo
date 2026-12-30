@@ -104,7 +104,7 @@ def setup(monkeypatch):
         data = {
             "request_id": str(uuid4()),
             "brand": "visa",
-            "expected_total": "12.30",
+            "expected_total": "12.92",
             "currency": "GBP",
         }
         yield client, path, data, events, opts
@@ -117,6 +117,7 @@ def test_ticket(setup, brand, code):
     opts["code"] = code
     for _ in range(2):
         result = client.post(path + "/card", json=data).json()
+        assert result["total"] == "12.92" and result["mpepo_fee"] == "0.62"
         assert result["status"] == "ticketed_pp" and result["tickets"] == ["1" * 13]
     assert (
         client.post(
@@ -175,3 +176,31 @@ def test_parallel_checkout(setup):
     assert "ticketed_pp" in states
     assert events.count(BOOK + "wb") == 1
     assert sum(url.endswith("/payments") for url in events) == 1
+
+
+def test_office_issue_checks_customer_price_and_sends_net_only(setup, monkeypatch):
+    from app.features.payments.pricing import breakdown
+    from app.features.administration.operations import Issue, issue
+    from fastapi import HTTPException
+    from types import SimpleNamespace
+
+    client, path, data, events, _ = setup
+    uid = str(uuid4())
+    key = path.split("/")[-1]
+    source = store().get(namespace("tester"), key)
+    store().change(
+        namespace(uid), key, lambda _: dict(source, retail=breakdown("12.30", "GBP"))
+    )
+    user = {"role": "Direction", "id": "test-id", "email": "qa@example.invalid"}
+    req = SimpleNamespace(app=app)
+    wrong = Issue(client=uid, id=key, payment=dict(data, expected_total="12.30"))
+    with pytest.raises(HTTPException) as error:
+        issue(wrong, req, user)
+    assert error.value.status_code == 409 and not events
+    valid = Issue(client=uid, id=key, payment=data)
+    with pytest.raises(HTTPException):
+        issue(valid, req, dict(user, role="Assistance"))
+    for _ in range(2):
+        result = issue(valid, req, user)
+        assert result["total"] == "12.92" and result["fee_state"] == "not_collected_pp"
+    assert events.count(BOOK + "wb") == 1

@@ -6,6 +6,26 @@ export default function Login({ done }: { done: () => void }) {
     [challenge, save] = useState(""),
     [qr, image] = useState("");
   const { busy, run, feedback } = useAction();
+  const [codes, keep] = useState<string[]>([]);
+  if (codes.length)
+    return (
+      <main className="signin">
+        <section>{logo}</section>
+        <article>
+          <h2>Codes de secours</h2>
+          <p>
+            Conservez-les dans votre coffre personnel. Chaque code remplace une
+            fois votre authentificateur après vérification du mot de passe.
+          </p>
+          {codes.map((v) => (
+            <p key={v}>
+              <code>{v}</code>
+            </p>
+          ))}
+          <button onClick={done}>Codes sauvegardés</button>
+        </article>
+      </main>
+    );
   return (
     <main className="signin">
       <section>
@@ -38,6 +58,11 @@ export default function Login({ done }: { done: () => void }) {
                 save(r.challenge);
                 set(r.setup ? "change" : "verify");
               }
+              if (step === "recover") {
+                const r = await api(step, { challenge, ...data });
+                image(await QRCode.toDataURL(r.uri, { width: 220 }));
+                set("verify");
+              }
               if (step === "change") {
                 if (data.password !== data.repeat)
                   throw Error("Les mots de passe diffèrent.");
@@ -49,8 +74,9 @@ export default function Login({ done }: { done: () => void }) {
                 set("verify");
               }
               if (step === "verify") {
-                await api(step, { ...data, challenge });
-                done();
+                const result = await api(step, { ...data, challenge });
+                if (result.recovery?.length) keep(result.recovery);
+                else done();
               }
             });
           }}
@@ -113,6 +139,23 @@ export default function Login({ done }: { done: () => void }) {
                 maxLength={6}
               />
             </>
+          )}
+          {step === "verify" && !qr && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => set("recover")}
+            >
+              Authentificateur perdu
+            </button>
+          )}
+          {step === "recover" && (
+            <Field
+              type="password"
+              label="Code de secours personnel"
+              name="recovery"
+              pattern="[a-f0-9]{24}"
+            />
           )}
           {feedback}
           <button disabled={busy}>Continuer →</button>

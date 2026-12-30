@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from app.core.store import identity
+from app.features.payments.pricing import retail
 from app.features.flights.routes import Search as BaseSearch
 from pydantic import Field as AirportField
 
@@ -390,9 +391,9 @@ class PriceRequest(BaseModel):
 
 @router.post("/flights/travelport/search")
 def search(q: Search, request: Request, uid: str = Depends(identity)):
-    return request.app.state.travelport.search(q, uid)
+    return [retail(item) for item in request.app.state.travelport.search(q, uid)]
 
 
 @router.post("/flights/travelport/price")
 def price(data: PriceRequest, request: Request, uid: str = Depends(identity)):
-    return request.app.state.travelport.price(uid, data.offer_id)
+    return retail(request.app.state.travelport.price(uid, data.offer_id))

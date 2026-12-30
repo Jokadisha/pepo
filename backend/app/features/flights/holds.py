@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.store import identity, store
+from app.features.payments.pricing import breakdown
 from app.features.flights.travelport import AIR, PARSE_ERRORS, invalid, read_price
 from app.features.flights.workbench import CheckRequest, check
 
@@ -56,7 +57,10 @@ def verify(data, total, unit):
 
 
 def public(row):
-    return {k: v for k, v in row.items() if k not in ("attempt", "session")}
+    result = {k:v for k,v in row.items() if k not in ("attempt","session","retail","payment_request")}
+    if row.get("retail"):
+        result.update(row["retail"])
+    return result
 
 
 def transition(uid, key, cancel, action):
@@ -118,7 +122,7 @@ def hold(data: CheckRequest, request: Request, uid: str = Depends(operator)):
 
     def execute(row, save):
         def prepare(session, total, unit):
-            save(session=session, total=str(total), currency=unit, adults=adults, outbound=itinerary["outbound"], inbound=itinerary["inbound"])
+            save(session=session, retail=breakdown(total,unit), total=str(total), currency=unit, adults=adults, outbound=itinerary["outbound"], inbound=itinerary["inbound"])
 
             def commit():
                 result = provider.request(BOOK + session, None)

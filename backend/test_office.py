@@ -3,12 +3,13 @@ from urllib.parse import parse_qs, urlparse
 
 import pyotp
 import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
 from app.core.store import store
 from app.features.administration.auth import ALL, Invite, invite
 from app.features.flights.holds import namespace
 from app.mobile_pp import create
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture
@@ -42,6 +43,7 @@ def enroll(c, role="Direction"):
     assert c.post("login", json=cred).status_code == 401
     assert not c.post("login", json={"email": email, "password": pw}).json()["setup"]
     c.headers["x-office-session"] = res["token"]
+    return {"email": email, "password": pw}, res["recovery"]
 
 
 def test_access(office):
@@ -69,12 +71,10 @@ def test_management(office):
         json={
             "title": "Vol",
             "currency": "USD",
-            "fee": "2",
             "base": "120",
-            "percent": "5",
         },
     ).is_success
-    assert office.get("list/pricing").json()[0]["final"] == "128.00"
+    assert office.get("list/pricing").json()[0]["final"] == "126.00"
     store().change(
         namespace("xyz"),
         "abc",
@@ -122,3 +122,60 @@ def test_news_settings(office):
     ]
     assert office.post("review/marketing", json=dict(item, status="Archivé")).is_success
     assert office.get(url, headers=mobile).json() == []
+
+
+def test_recovery(office):
+    credentials, codes = enroll(office)
+    assert len(codes) == 6
+    data = {
+        "challenge": office.post("login", json=credentials).json()["challenge"],
+        "recovery": codes[0],
+    }
+    uri = office.post("recover", json=data).json()["uri"]
+    assert office.get("me").status_code == 401
+    assert office.post("recover", json=data).status_code == 403
+    secret = parse_qs(urlparse(uri).query)["secret"][0]
+    from time import time
+    from unittest.mock import patch
+
+    now = int(time()) + 31
+    with patch("app.features.administration.auth.time", return_value=now):
+        result = office.post(
+            "verify",
+            json={"challenge": data["challenge"], "code": pyotp.TOTP(secret).at(now)},
+        )
+        assert result.is_success and result.json()["recovery"] != codes
+
+
+def test_cases_and_push(office, monkeypatch):
+    from uuid import uuid4
+
+    from app.features.administration import operations
+
+    enroll(office)
+    assert (
+        office.post(
+            "pricing", json={"title": "Tarif", "currency": "USD", "base": 100, "fee": 2}
+        ).status_code
+        == 422
+    )
+    key, client = str(uuid4()), str(uuid4())
+    store().change(
+        namespace(client), key, lambda _: {"status": "ticketed_pp", "tickets": ["one"]}
+    )
+    data = {
+        "id": key,
+        "client": client,
+        "kind": "Remboursement",
+        "stage": "Demande",
+        "reference": "REF123",
+    }
+    assert office.post("case", json=data).is_success
+    assert office.post("case", json=dict(data, stage="Approuvé")).status_code == 403
+    assert store().get(namespace(client), key)["status"] == "ticketed_pp"
+    store().change("office.marketing", key, lambda _: {"status": "Publié"})
+    sent = []
+    monkeypatch.setattr(operations, "send_news", lambda: sent.append(True))
+    monkeypatch.setenv("MPEPO_FCM_PP", "1")
+    assert office.post("push/" + key).is_success
+    assert office.post("push/" + key).status_code == 409 and len(sent) == 1

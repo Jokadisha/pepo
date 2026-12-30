@@ -160,7 +160,7 @@ def test_api(configured, case, expected):
         assert calls == [AUTH, SEARCH, AUTH, SEARCH]
         if case == "round":
             offer = res.json()[0]
-            assert offer["currency"] == "EUR" and offer["total"] == "519.35"
+            assert offer["currency"] == "EUR" and offer["supplier_total"] == "519.35" and offer["total"] == "545.32"
             assert offer["inbound"][0]["origin"] == "FBM"
         if case == "empty":
             assert res.json() == []

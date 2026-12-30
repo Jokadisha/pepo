@@ -64,6 +64,19 @@ def create(token: str):
     def history(uid: str = Depends(owner)):
         return [holds.public(row) for row in store().page(holds.namespace(uid), "", 500)]
 
+    @api.get("/v1/account/points")
+    def balance(uid: str = Depends(owner)):
+        from app.features.administration.operations import loyalty
+        items=[]
+        cursor=""
+        while True:
+            batch=store().page(holds.namespace(uid),cursor,500)
+            items.extend(batch)
+            if len(batch)<500:
+                break
+            cursor=batch[-1]["id"]
+        return {"points":loyalty(items)}
+
     @api.get("/health")
     def health():
         return {"status":"ok","environment":"travelport_pp"}
@@ -77,6 +90,8 @@ if __name__ == "__main__":
     if (config / "office.key").exists() and (config / "office.gate").exists():
         for part in ("gate", "key"):
             os.environ["OFFICE_" + part.upper()] = (config / ("office." + part)).read_text().strip()
+        from app.features.administration.config import configure_pp
+        configure_pp(config)
     creds = json.loads(Path("/run/travelport.json").read_text())
     for key in ("CLIENT_ID", "CLIENT_SECRET", "USERNAME", "PASSWORD", "PCC"):
         os.environ["TRAVELPORT_"+key] = creds[key]

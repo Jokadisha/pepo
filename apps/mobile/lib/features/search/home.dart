@@ -63,6 +63,15 @@ class _SearchFormState extends State<SearchForm> {
   final legs = <Json>[];
   final recent = <Json>[];
   List<Json> news = const [];
+  int? points;
+  Future<void> loadPoints() async {
+    try {
+      final data = await Api.call('account/points') as Json;
+      if (mounted) setState(() => points = data['points'] as int);
+    } catch (_) {
+      // Ancien serveur ou connexion interrompue.
+    }
+  }
 
   Future<void> loadNews() async {
     try {
@@ -83,7 +92,10 @@ class _SearchFormState extends State<SearchForm> {
   void initState() {
     super.initState();
     restore();
-    if (Api.autonomous && Api.session != null) unawaited(loadNews());
+    if (Api.autonomous && Api.session != null) {
+      unawaited(loadNews());
+      unawaited(loadPoints());
+    }
     legs.add({
       'origin': '', 'destination': '', 'departure': '',
     });
@@ -535,12 +547,12 @@ class _SearchFormState extends State<SearchForm> {
         padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
           gradient: const LinearGradient(colors: [Color(0xff39086f), purple])),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.stars_rounded, color: Color(0xffffdf85), size: 36),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.stars_rounded, color: Color(0xffffdf85), size: 36),
           SizedBox(height: 12),
           Text('Points Mpepo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22)),
           SizedBox(height: 6),
-          Text('Bientôt, chaque vol éligible effectué avec Mpepo vous rapportera des points. Le programme de fidélité sera disponible prochainement.',
+          Text(points == null ? 'Solde indisponible' : '$points point(s) · 1 par billet émis en test, sans valeur monétaire.',
             style: TextStyle(color: Colors.white, height: 1.45)),
         ]),
       ),
