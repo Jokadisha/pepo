@@ -1,7 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-[[ $(id -un) == nzila-admin && -t 0 && -r $HOME/.mpepo-mtls/TECNO.p12 ]]
+case ${1:-tecno} in
+  pc) file=Mpepo-PC.p12 ;;
+  tecno) file=TECNO.p12 ;;
+  *) exit 2 ;;
+esac
+[[ $(id -un) == nzila-admin && -t 0 && -r $HOME/.mpepo-mtls/$file ]]
 exec 8>"$HOME/.mpepo-mtls/transfer.lock"
 flock -n 8
 sudo -v
@@ -21,4 +26,4 @@ cleanup(){
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 sudo ufw "${rule[@]}" comment "Mpepo temporaire"
-sudo /usr/bin/python3 -I -B transfer.py
+sudo /usr/bin/python3 -I -B transfer.py "${1:-tecno}"

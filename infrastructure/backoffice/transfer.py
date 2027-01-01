@@ -5,6 +5,7 @@ import secrets
 import signal
 import ssl
 import stat
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -15,7 +16,7 @@ FORM = b"""<!doctype html><html lang="fr"><meta charset="utf-8">
 <title>Mpepo</title><h2>Mpepo Direction</h2>
 <form method="post" action="/"><label>Code temporaire du terminal<br>
 <input type="password" name="code" autocomplete="off" required minlength="32" maxlength="32" pattern="[a-f0-9]{32}"></label>
-<p><button>Recevoir TECNO.p12</button></p></form></html>"""
+<p><button>Recevoir le certificat</button></p></form></html>"""
 
 
 class Download(BaseHTTPRequestHandler):
@@ -30,7 +31,7 @@ class Download(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
         if download:
             self.send_header("Content-Type", "application/x-pkcs12")
-            self.send_header("Content-Disposition", 'attachment; filename="TECNO.p12"')
+            self.send_header("Content-Disposition", f'attachment; filename="{self.server.filename}"')
         else:
             self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -86,14 +87,16 @@ def main():
     os.setgroups([])
     os.setgid(user.pw_gid)
     os.setuid(user.pw_uid)
-    path = Path(user.pw_dir) / ".mpepo-mtls/TECNO.p12"
+    filename = "Mpepo-PC.p12" if sys.argv[1:] == ["pc"] else "TECNO.p12"
+    path = Path(user.pw_dir) / ".mpepo-mtls" / filename
     with open(path, "rb", opener=lambda n, f: os.open(n, f | os.O_NOFOLLOW)) as f:
         s = os.fstat(f.fileno())
         if (not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid()
                 or s.st_mode & 0o077 or not 0 < s.st_size < 65536):
-            raise PermissionError("Vérifier TECNO.p12")
+            raise PermissionError("Vérifier le fichier PKCS12")
         bundle = f.read()
     with Server(("0.0.0.0", 19444), Download) as srv:
+        srv.filename = filename
         srv.context = ctx
         srv.bundle = bundle
         srv.used = False
