@@ -13,20 +13,16 @@ class _ResultsState extends State<Results> {
   bool direct = false;
   RangeValues hours = const RangeValues(0, 24);
   String sort = 'Départ', carrier = 'Toutes';
-  Future<dynamic> fetch() => Api.call(
-    'flights/travelport/search',
-    trip,
-  );
+  Future<dynamic> fetch() => Api.call('flights/travelport/search', trip);
   void reload() => setState(() {
     request = fetch();
     sort = 'Départ';
     carrier = 'Toutes';
   });
-  List<Json> segments(Json o, String leg) =>
-      (o[leg] as List).cast<Json>();
-  String departure(Json o) => 
+  List<Json> segments(Json o, String leg) => (o[leg] as List).cast<Json>();
+  String departure(Json o) =>
       segments(o, 'outbound').first['depart'].toString().split('T').last;
-  String airline(Json o) => 
+  String airline(Json o) =>
       segments(o, 'outbound').first['flight'].toString().substring(0, 2);
   void filters(List<Json> rows) {
     sheet<void>(
@@ -80,35 +76,63 @@ class _ResultsState extends State<Results> {
   }
 
   void select(Json offer) {
-    sheet<bool>(
+    go<bool>(
       context,
-      'Détail du vol',
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(detail(trip)),
-          ...[
-            for (final leg in ['outbound', 'inbound'])
-              for (final s in segments(offer, leg))
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('${s["flight"]} · ${routeName(s)}'),
-                  subtitle: Text(
-                    '${s["depart"]} – ${s["arrive"]}'.replaceAll('T', ' '),
+      Scaffold(
+        appBar: AppBar(title: const Text('Détails du vol')),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(22),
+            children: [
+              panel([
+                for (final leg in ['outbound', 'inbound'])
+                  for (final segment in segments(offer, leg))
+                    FlightLine([segment], full: true),
+                Text(detail(trip)),
+                if (offer['mpepo_fee'] != null)
+                  Text(
+                    'Frais Mpepo inclus (5 %) · ${offer["mpepo_fee"]} ${offer["currency"]}',
+                  ),
+                const Divider(height: 30),
+                Center(
+                  child: Text(
+                    'Total   ${offer["total"]} ${offer["currency"]}',
+                    style: const TextStyle(
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-            if (Api.autonomous && offer['offer_id'] != null)
-              const Text('Le prix sera vérifié après la saisie des voyageurs.')
-            else
-              const Text('Offre de préproduction en consultation uniquement.'),
-
-          ],
-          if (offer['mpepo_fee'] != null)
-            Text('Frais Mpepo inclus (5 %) · ${offer["mpepo_fee"]} ${offer["currency"]}'),
-          title('Total · ${offer["total"]} ${offer["currency"]}'),
-          if (Api.autonomous && offer['offer_id'] != null)
-            action('Ajouter les passagers', () => Navigator.pop(context, true)),
-        ],
+              ]),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Annuler'),
+                    ),
+                  ),
+                  if (Api.autonomous && offer['offer_id'] != null) ...[
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: action(
+                        'Confirmer',
+                        () => Navigator.pop(context, true),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                Api.autonomous && offer['offer_id'] != null
+                    ? 'Le prix sera vérifié après la saisie des voyageurs.'
+                    : 'Offre de préproduction en consultation uniquement.',
+              ),
+            ],
+          ),
+        ),
       ),
     ).then((ok) {
       if (!mounted || ok != true) return;
@@ -118,9 +142,7 @@ class _ResultsState extends State<Results> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(trip['legs'] == null ? routeName(trip) : 'Voyage multiville'),
-    ),
+    appBar: AppBar(title: const Text('Résultats de recherche')),
     body: FutureBuilder<dynamic>(
       future: request,
       builder: (c, s) {
@@ -147,7 +169,7 @@ class _ResultsState extends State<Results> {
                   : departure(a).compareTo(departure(b)),
             );
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(24),
           children: [
             Text(detail(trip)),
             if (trip['legs'] != null)
@@ -228,76 +250,32 @@ class _ResultsState extends State<Results> {
               ),
             ],
             for (final o in visible)
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => select(o),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                trip['origin'],
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                            const Expanded(child: Divider()),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 10),
-                              child: Icon(Icons.flight_takeoff, color: purple),
-                            ),
-                            const Expanded(child: Divider()),
-                            Expanded(
-                              child: Text(
-                                trip['destination'],
-                                textAlign: TextAlign.end,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 14,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              'Départ ${departure(o)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              '${airline(o)} · ${segments(o, "outbound").length == 1 ? "Direct" : "Avec escale"}',
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 22),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${o["total"]} ${o["currency"]}',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const Text('Voir le vol'),
-                            const Icon(Icons.chevron_right),
-                          ],
-                        ),
-                      ],
-                    ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: panel([
+                  FlightLine(segments(o, 'outbound')),
+                  const Divider(height: 25),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    runSpacing: 5,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.work, size: 17),
+                          const SizedBox(width: 6),
+                          Text(cabinName(trip)),
+                        ],
+                      ),
+                      Text(
+                        '${o["total"]} ${o["currency"]}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 18),
+                  action('Voir le vol', () => select(o)),
+                ]),
               ),
           ],
         );
@@ -318,3 +296,118 @@ Widget retry(Object? error, VoidCallback tap) => Center(
     ),
   ),
 );
+
+class FlightLine extends StatelessWidget {
+  final List<Json> flights;
+  final bool full;
+  const FlightLine(this.flights, {this.full = false, super.key});
+  String clock(String raw) =>
+      RegExp(r'\d\d:\d\d').firstMatch(raw)?.group(0) ?? '—';
+  Widget airport(String code, String instant, bool right) {
+    final date = instant.split('T').first;
+    return Expanded(
+      flex: 3,
+      child: Column(
+        crossAxisAlignment: right
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          Text(
+            clock(instant),
+            style: TextStyle(
+              fontSize: full ? 28 : 19,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          Text(
+            cities[code] == null ? code : '$code (${cities[code]})',
+            textAlign: right ? TextAlign.end : TextAlign.start,
+            style: const TextStyle(fontSize: 12),
+          ),
+          if (full && DateTime.tryParse(date) != null)
+            Text(
+              dateText(date),
+              style: const TextStyle(color: Colors.black54, fontSize: 12),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (flights.isEmpty) return const SizedBox();
+    final first = flights.first, last = flights.last;
+    final depart = first['depart'] ?? '';
+    return Column(
+      children: [
+        Wrap(
+          spacing: 12,
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Icon(Icons.flight_takeoff, color: mpepoOrange),
+            Text(
+              flights.map((s) => s['flight']).whereType<String>().join(' · '),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: full ? 20 : 14,
+              ),
+            ),
+            if (!full) Text(flights.length == 1 ? 'Direct' : 'Avec escale'),
+          ],
+        ),
+        if (full) const Divider(height: 32) else const SizedBox(height: 18),
+        Row(
+          children: [
+            airport(first['origin'], depart, false),
+            const Expanded(
+              flex: 2,
+              child: Row(
+                children: [
+                  Expanded(child: Divider()),
+                  CircleAvatar(
+                    radius: 12,
+                    backgroundColor: mpepoOrange,
+                    child: Icon(
+                      Icons.flight_takeoff,
+                      color: Colors.white,
+                      size: 15,
+                    ),
+                  ),
+                  Expanded(child: Divider()),
+                ],
+              ),
+            ),
+            airport(last['destination'], last['arrive'] ?? '', true),
+          ],
+        ),
+        if (full) ...[
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: BookingField(
+                  'Date',
+                  dateText(depart.split('T').first),
+                  null,
+                  icon: Icons.schedule,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: BookingField(
+                  'Heure',
+                  clock(depart),
+                  null,
+                  icon: Icons.schedule,
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 32),
+        ],
+      ],
+    );
+  }
+}

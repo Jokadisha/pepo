@@ -14,6 +14,7 @@ import 'core/api.dart';
 
 part 'features/onboarding/start.dart';
 part 'features/search/home.dart';
+part 'features/search/design.dart';
 part 'features/bookings/results.dart';
 part 'features/bookings/pp.dart';
 part 'features/bookings/checkout.dart';
@@ -23,7 +24,7 @@ part 'features/help/help.dart';
 
 void main() => runApp(const Mpepo());
 final dark = ValueNotifier(false);
-const purple = Color(0xff8000f5);
+const mpepoOrange = Color(0xffeb441d);
 const cities = {
   'FIH': 'Kinshasa',
   'FBM': 'Lubumbashi',
@@ -124,32 +125,63 @@ class Mpepo extends StatelessWidget {
   const Mpepo({super.key});
   ThemeData theme(bool night) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: purple,
+      seedColor: mpepoOrange,
       brightness: night ? Brightness.dark : Brightness.light,
     );
-    final bg = night ? const Color(0xff0a0d14) : const Color(0xfff7f7fc);
+    final bg = night ? const Color(0xff0a0d14) : Colors.white;
     return ThemeData(
       fontFamily: 'Roboto',
       colorScheme: scheme.copyWith(
-        primary: night ? const Color(0xffca9aff) : purple,
+        primary: night ? const Color(0xffffad97) : mpepoOrange,
       ),
       scaffoldBackgroundColor: bg,
-      appBarTheme: AppBarTheme(backgroundColor: bg),
+      appBarTheme: AppBarTheme(
+        backgroundColor: bg,
+        centerTitle: true,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontFamily: "Roboto",
+          color: night ? Colors.white : Colors.black,
+          fontSize: 20,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: Color(0xffeaeaea),
+        thickness: 1,
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          side: const BorderSide(color: mpepoOrange),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+        ),
+      ),
       cardTheme: CardThemeData(
-        elevation: 0,
+        elevation: 7,
+        shadowColor: Colors.black26,
+        surfaceTintColor: Colors.transparent,
         color: night ? const Color(0xff20222d) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       ),
       inputDecorationTheme: const InputDecorationTheme(
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        enabledBorder: OutlineInputBorder(
+          borderSide: BorderSide(color: Color(0xffdedede)),
+          borderRadius: BorderRadius.all(Radius.circular(7)),
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.all(Radius.circular(12)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: purple,
+          backgroundColor: mpepoOrange,
           foregroundColor: Colors.white,
-          minimumSize: const Size(48, 52),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+          disabledBackgroundColor: const Color(0xffffb39f),
+          disabledForegroundColor: Colors.white,
+          minimumSize: const Size(48, 48),
         ),
       ),
     );

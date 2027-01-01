@@ -16,27 +16,40 @@ class _ProfileState extends State<Profile> {
     setState(() => updatingPush = true);
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(options: const FirebaseOptions(
-          appId: pushApp,
-          projectId: String.fromEnvironment('MPEPO_FCM_PROJECT'),
-          messagingSenderId: String.fromEnvironment('MPEPO_FCM_SENDER'),
-          apiKey: String.fromEnvironment('MPEPO_FCM_API_KEY'),
-        ));
+        await Firebase.initializeApp(
+          options: const FirebaseOptions(
+            appId: pushApp,
+            projectId: String.fromEnvironment('MPEPO_FCM_PROJECT'),
+            messagingSenderId: String.fromEnvironment('MPEPO_FCM_SENDER'),
+            apiKey: String.fromEnvironment('MPEPO_FCM_API_KEY'),
+          ),
+        );
       }
       final messaging = FirebaseMessaging.instance;
       if (subscribe) {
         final permission = await messaging.requestPermission();
         if (permission.authorizationStatus != AuthorizationStatus.authorized) {
-          if (mounted) note(context, 'Autorisez les notifications dans les réglages du téléphone.');
+          if (mounted)
+            note(
+              context,
+              'Autorisez les notifications dans les réglages du téléphone.',
+            );
           return;
         }
         await messaging.subscribeToTopic('mpepo_pp_news');
       } else {
         await messaging.unsubscribeFromTopic('mpepo_pp_news');
       }
-      if (mounted) note(context, subscribe ? 'Actualités activées sur cet appareil.' : 'Abonnement désactivé.');
+      if (mounted)
+        note(
+          context,
+          subscribe
+              ? 'Actualités activées sur cet appareil.'
+              : 'Abonnement désactivé.',
+        );
     } catch (_) {
-      if (mounted) note(context, 'Impossible de mettre à jour les notifications.');
+      if (mounted)
+        note(context, 'Impossible de mettre à jour les notifications.');
     } finally {
       if (mounted) setState(() => updatingPush = false);
     }
@@ -72,18 +85,44 @@ class _ProfileState extends State<Profile> {
 
   Future<void> edit() async {
     final previous = [name.text, email.text];
-    final save = await sheet<bool>(context, 'Informations personnelles', Column(children: [
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'Nom complet')),
-      const SizedBox(height: 12),
-      TextField(controller: email, keyboardType: TextInputType.emailAddress,
-        decoration: const InputDecoration(labelText: 'Adresse e-mail')),
-      const Text('Ces informations restent sur le téléphone.'),
-      action('Enregistrer', () => Navigator.pop(context, true)),
-    ]));
+    final save = await go<bool>(
+      context,
+      page('Informations personnelles', [
+        const Center(
+          child: CircleAvatar(radius: 30, child: Icon(Icons.person, size: 32)),
+        ),
+        Center(child: title(name.text.trim().isEmpty ? 'Bonjour' : name.text)),
+        const SizedBox(height: 18),
+        TextField(
+          controller: name,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.badge_outlined),
+            labelText: 'Nom complet',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: email,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.mail_outline),
+            labelText: 'Adresse e-mail',
+          ),
+        ),
+        const Text('Ces informations restent sur le téléphone.'),
+        action('Enregistrer', () => Navigator.pop(context, true)),
+      ]),
+    );
     if (!mounted) return;
     if (save == true) {
       try {
-        await localVault.write(key: localKey('profile'), value: jsonEncode({'name':name.text.trim(),'email':email.text.trim()}));
+        await localVault.write(
+          key: localKey('profile'),
+          value: jsonEncode({
+            'name': name.text.trim(),
+            'email': email.text.trim(),
+          }),
+        );
         if (mounted) setState(() {});
         return;
       } catch (_) {
@@ -96,57 +135,99 @@ class _ProfileState extends State<Profile> {
   }
 
   Widget link(IconData icon, String label, Widget screen) => ListTile(
-    leading: Icon(icon), title: Text(label), trailing: const Icon(Icons.chevron_right),
+    leading: Icon(icon),
+    title: Text(label),
+    trailing: const Icon(Icons.chevron_right),
     onTap: () => go(context, screen),
   );
 
   @override
   Widget build(BuildContext context) => page('Profil', [
-    Card(color: const Color(0xff733e26), child: Padding(padding: const EdgeInsets.symmetric(vertical: 22),
-      child: ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-        title: Text(name.text.trim().isEmpty ? 'Mon profil' : name.text, style: const TextStyle(color: Colors.white)),
-        subtitle: Text(email.text.trim().isEmpty ? 'Modifier mes informations' : email.text, style: const TextStyle(color: Colors.white)),
-        trailing: const Icon(Icons.edit_outlined, color: Colors.white),
-        onTap: ready ? edit : null,
-      ))),
+    Card(
+      color: mpepoOrange,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 22),
+        child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+          title: Text(
+            name.text.trim().isEmpty ? 'Mon profil' : name.text,
+            style: const TextStyle(color: Colors.white),
+          ),
+          subtitle: Text(
+            email.text.trim().isEmpty
+                ? 'Modifier mes informations'
+                : email.text,
+            style: const TextStyle(color: Colors.white),
+          ),
+          trailing: const Icon(Icons.edit_outlined, color: Colors.white),
+          onTap: ready ? edit : null,
+        ),
+      ),
+    ),
     panel([
-      link(Icons.confirmation_number_outlined, 'Mes réservations', const PpHistory()),
+      link(
+        Icons.confirmation_number_outlined,
+        'Mes réservations',
+        const PpHistory(),
+      ),
       link(Icons.notifications_none, 'Notifications', const Inbox()),
       if (pushApp.isNotEmpty && Api.autonomous)
-        ListTile(title: const Text('Actualités sur cet appareil'),
-          subtitle: const Text('Notifications publiques, même après déconnexion'),
-          onTap: updatingPush ? null : () async {
-            final answer = await sheet<bool>(context, 'Notifications publiques',
-              Column(mainAxisSize: MainAxisSize.min, children: [
-                action('Activer', () => Navigator.pop(context, true)),
-                OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Désactiver')),
-              ]));
-            if (answer != null && mounted) await push(answer);
-          }),
+        ListTile(
+          title: const Text('Actualités sur cet appareil'),
+          subtitle: const Text(
+            'Notifications publiques, même après déconnexion',
+          ),
+          onTap: updatingPush
+              ? null
+              : () async {
+                  final answer = await sheet<bool>(
+                    context,
+                    'Notifications publiques',
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        action('Activer', () => Navigator.pop(context, true)),
+                        OutlinedButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text('Désactiver'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (answer != null && mounted) await push(answer);
+                },
+        ),
       link(Icons.badge_outlined, 'Mes documents', const Documents()),
       link(Icons.headset_mic_outlined, 'Assistance', const Help()),
     ]),
-    OutlinedButton(onPressed: () async {
-      if (Api.autonomous) {
-        try {
-          await Api.call('account/logout', {});
-        } catch (_) {
-          if (context.mounted) note(context, 'Session fermée sur cet appareil uniquement.');
+    OutlinedButton(
+      onPressed: () async {
+        if (Api.autonomous) {
+          try {
+            await Api.call('account/logout', {});
+          } catch (_) {
+            if (context.mounted)
+              note(context, 'Session fermée sur cet appareil uniquement.');
+          }
+          await Api.vault.delete(key: Api.sessionKey);
+          Api.session = null;
+          Api.uid = '';
         }
-        await Api.vault.delete(key: Api.sessionKey);
-        Api.session = null;
-        Api.uid = '';
-      }
-      if (Api.firebase) await FirebaseAuth.instance.signOut();
-      if (context.mounted) Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const Start()), (_) => false);
-    }, child: const Text('Déconnexion')),
+        if (Api.firebase) await FirebaseAuth.instance.signOut();
+        if (context.mounted)
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const Start()),
+            (_) => false,
+          );
+      },
+      child: const Text('Déconnexion'),
+    ),
   ]);
 }
 
 const localVault = FlutterSecureStorage();
-String localKey(String key) => 'mpepo.travelport.${Api.firebase ? FirebaseAuth.instance.currentUser!.uid : Api.base}.${Api.uid}.$key';
+String localKey(String key) =>
+    'mpepo.travelport.${Api.firebase ? FirebaseAuth.instance.currentUser!.uid : Api.base}.${Api.uid}.$key';
 
 const documentTypes = {
   'passport': 'Passeport',

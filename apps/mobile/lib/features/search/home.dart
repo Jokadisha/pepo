@@ -8,43 +8,94 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int tab = 0;
-  final form = const SearchForm();
+  final searchKey = GlobalKey<_SearchFormState>();
+  static const tabs = [
+    ('Accueil', Icons.house),
+    ('Mes réservations', Icons.description),
+    ('Offres', Icons.sell),
+    ('Notifications', Icons.email),
+    ('Profil', Icons.account_circle),
+  ];
+  void choose(int i) => setState(() => tab = i);
   @override
   Widget build(BuildContext context) => Scaffold(
+    endDrawer: Drawer(
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(),
+      width: 264,
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const ListTile(
+              leading: CircleAvatar(child: Icon(Icons.person)),
+              title: Text('Bonjour'),
+              subtitle: Text('Mpepo'),
+            ),
+            const Divider(),
+            for (final i in [1, 3, 4, 0, 2])
+              ListTile(
+                leading: Icon(tabs[i].$2),
+                title: Text(tabs[i].$1),
+                onTap: () {
+                  Navigator.pop(context);
+                  choose(i);
+                },
+              ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.headset_mic),
+              title: const Text('Aide'),
+              onTap: () {
+                Navigator.pop(context);
+                go(context, const Help());
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
     body: SafeArea(
       child: IndexedStack(
         index: tab,
         children: [
-          form,
+          SearchForm(key: searchKey),
           if (tab == 1) const PpHistory() else const SizedBox(),
-          if (tab == 2) const Help() else const SizedBox(),
-          if (tab == 3) const Profile() else const SizedBox(),
+          if (tab == 2)
+            page('Offres', [Offers(searchKey.currentState?.news ?? const [])])
+          else
+            const SizedBox(),
+          if (tab == 3) const Inbox() else const SizedBox(),
+          if (tab == 4) const Profile() else const SizedBox(),
         ],
       ),
     ),
-    bottomNavigationBar: NavigationBar(
-      backgroundColor: Colors.white,
-      indicatorColor: const Color(0xfff1e5ff),
-      selectedIndex: tab,
-      onDestinationSelected: (i) => setState(() => tab = i),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home, color: purple),
-          label: 'Accueil',
+    bottomNavigationBar: ColoredBox(
+      color: mpepoOrange,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              for (final (i, item) in tabs.indexed)
+                Expanded(
+                  child: Semantics(
+                    selected: i == tab,
+                    child: IconButton(
+                      tooltip: item.$1,
+                      onPressed: () => choose(i),
+                      icon: Icon(
+                        item.$2,
+                        color: i == tab ? Colors.white : Colors.white60,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-        NavigationDestination(
-          icon: Icon(Icons.confirmation_number_outlined),
-          selectedIcon: Icon(Icons.confirmation_number, color: purple),
-          label: 'Billets',
-        ),
-        NavigationDestination(icon: Icon(Icons.support_agent), selectedIcon: Icon(Icons.support_agent, color: purple), label: 'Aide'),
-        NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          selectedIcon: Icon(Icons.person, color: purple),
-          label: 'Profil',
-        ),
-      ],
+      ),
     ),
   );
 }
@@ -84,9 +135,36 @@ class _SearchFormState extends State<SearchForm> {
 
   final formKey = GlobalKey();
   static const destinations = [
-    (name: 'Chutes de Zongo', country: 'RDC', code: 'FIH', description: 'Depuis Kinshasa, partez à la découverte des cascades du Kongo Central.', author: 'Justina Magdalena', license: '4.0', source: 'Zongo_falls_DR_Congo.jpg'),
-    (name: 'Grand-Bassam', country: 'Côte d’Ivoire', code: 'ABJ', description: 'Après votre arrivée à Abidjan, rejoignez les plages de Grand-Bassam au bord de l’Atlantique.', author: 'Nova3web', license: '2.0', source: 'Grand-Bassam-Plage.jpg'),
-    (name: 'Parc d’Amboseli', country: 'Kenya', code: 'NBO', description: 'Depuis Nairobi, poursuivez votre voyage vers les plaines d’Amboseli pour observer les éléphants.', author: 'Action4ifaw', license: '4.0', source: 'Elephants_in_Amboseli_Kenya.jpg'),
+    (
+      name: 'Chutes de Zongo',
+      country: 'RDC',
+      code: 'FIH',
+      description:
+          'Depuis Kinshasa, partez à la découverte des cascades du Kongo Central.',
+      author: 'Justina Magdalena',
+      license: '4.0',
+      source: 'Zongo_falls_DR_Congo.jpg',
+    ),
+    (
+      name: 'Grand-Bassam',
+      country: 'Côte d’Ivoire',
+      code: 'ABJ',
+      description:
+          'Après votre arrivée à Abidjan, rejoignez les plages de Grand-Bassam au bord de l’Atlantique.',
+      author: 'Nova3web',
+      license: '2.0',
+      source: 'Grand-Bassam-Plage.jpg',
+    ),
+    (
+      name: 'Parc d’Amboseli',
+      country: 'Kenya',
+      code: 'NBO',
+      description:
+          'Depuis Nairobi, poursuivez votre voyage vers les plaines d’Amboseli pour observer les éléphants.',
+      author: 'Action4ifaw',
+      license: '4.0',
+      source: 'Elephants_in_Amboseli_Kenya.jpg',
+    ),
   ];
   @override
   void initState() {
@@ -96,9 +174,7 @@ class _SearchFormState extends State<SearchForm> {
       unawaited(loadNews());
       unawaited(loadPoints());
     }
-    legs.add({
-      'origin': '', 'destination': '', 'departure': '',
-    });
+    legs.add({'origin': '', 'destination': '', 'departure': ''});
   }
 
   Future<void> restore() async {
@@ -115,7 +191,6 @@ class _SearchFormState extends State<SearchForm> {
   }
 
   Future<void> persist() async {
-
     try {
       await localVault.write(
         key: localKey('recent'),
@@ -130,7 +205,8 @@ class _SearchFormState extends State<SearchForm> {
     final last = legs.last;
     legs.add({
       'origin': last['destination'],
-      'destination': '', 'departure': '',
+      'destination': '',
+      'departure': '',
     });
   }
 
@@ -150,9 +226,12 @@ class _SearchFormState extends State<SearchForm> {
               ),
               onChanged: (v) => update(() => query = v.toLowerCase().trim()),
             ),
-            if (RegExp(r'^[a-z]{3}$').hasMatch(query) && !cities.containsKey(query.toUpperCase()))
-              ListTile(title: Text('Code IATA · ${query.toUpperCase()}'),
-                onTap: () => Navigator.pop(ctx, query.toUpperCase()))
+            if (RegExp(r'^[a-z]{3}$').hasMatch(query) &&
+                !cities.containsKey(query.toUpperCase()))
+              ListTile(
+                title: Text('Code IATA · ${query.toUpperCase()}'),
+                onTap: () => Navigator.pop(ctx, query.toUpperCase()),
+              )
             else if (!cities.entries.any(
               (e) => '${e.key} ${e.value}'.toLowerCase().contains(query),
             ))
@@ -189,11 +268,16 @@ class _SearchFormState extends State<SearchForm> {
         ? DateTime.parse(leg['departure']).add(const Duration(days: 1))
         : now.add(const Duration(days: 1));
     final max = now.add(Duration(days: returning ? 365 : 364));
-    final d = await showDatePicker(
-      context: context,
-      initialDate: returning ? back ?? min : DateTime.tryParse(leg['departure']) ?? min,
-      firstDate: min,
-      lastDate: max,
+    final d = await go<DateTime>(
+      context,
+      TravelDate(
+        min,
+        max,
+        returning ? back : DateTime.tryParse(leg['departure']),
+        returning,
+        leg['departure'],
+        back,
+      ),
     );
     if (d != null && mounted)
       setState(() {
@@ -250,14 +334,7 @@ class _SearchFormState extends State<SearchForm> {
           );
           return Column(
             children: [
-              counter(
-                'Adultes',
-                '12 ans et plus',
-                a,
-                1,
-                9,
-                (v) => a = v,
-              ),
+              counter('Adultes', '12 ans et plus', a, 1, 9, (v) => a = v),
               const Text('Les réservations sont ouvertes aux adultes.'),
               action('Confirmer', () => Navigator.pop(ctx, true)),
             ],
@@ -268,12 +345,14 @@ class _SearchFormState extends State<SearchForm> {
     if (ok == true && mounted)
       setState(() {
         adults = a;
-
       });
   }
 
   Future<void> search(Json leg) async {
-    if (leg['origin'] == '' || leg['destination'] == '' || leg['departure'] == '' || (mode == 1 && back == null)) {
+    if (leg['origin'] == '' ||
+        leg['destination'] == '' ||
+        leg['departure'] == '' ||
+        (mode == 1 && back == null)) {
       note(context, 'Renseignez les aéroports et les dates du voyage.');
       return;
     }
@@ -292,281 +371,426 @@ class _SearchFormState extends State<SearchForm> {
     await go(context, Results(trip));
   }
 
-  Widget city(Json leg, String key) => Expanded(
-    child: InkWell(
-      onTap: () => airport(leg, key),
-      child: Column(
-        crossAxisAlignment: key == 'origin'
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.end,
+  Future<void> cabin() async {
+    final answer = await sheet<bool>(
+      context,
+      'Classe',
+      Column(
         children: [
-          Text(
-            key == 'origin' ? 'Ville de départ' : 'Ville d’arrivée',
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          const SizedBox(height: 6),
-          if (leg[key] != '') ...[
-            Text(leg[key], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 25)),
-            if (cities.containsKey(leg[key]))
-              Text(cities[leg[key]]!, overflow: TextOverflow.ellipsis),
-          ],
+          for (final b in [false, true])
+            ListTile(
+              title: Text(b ? 'Affaires' : 'Économie'),
+              trailing: b == business ? const Icon(Icons.check_circle) : null,
+              onTap: () => Navigator.pop(context, b),
+            ),
         ],
       ),
-    ),
-  );
-  Widget dateButton(Json leg, bool returning) => Expanded(
-    child: TextButton(
-      onPressed: () => date(leg, returning),
-      child: Column(
-        children: [
-          Text(returning ? 'Retour' : 'Aller'),
-          Text((returning ? back == null : leg['departure'] == '') ? 'Date' : dateText(returning ? iso(back!) : leg['departure'])),
-        ],
-      ),
-    ),
-  );
+    );
+    if (answer != null && mounted) setState(() => business = answer);
+  }
+
+  Widget city(Json leg, String key) {
+    final from = key == 'origin';
+    final code = leg[key];
+    return BookingField(
+      from ? 'Ville de départ' : 'Ville d’arrivée',
+      code == '' ? 'Ville ou aéroport' : '${cities[code] ?? code}   $code',
+      () => airport(leg, key),
+      icon: from ? Icons.flight_takeoff : Icons.flight_land,
+      muted: code == '',
+      trailing: from
+          ? IconButton(
+              tooltip: 'Inverser',
+              icon: const Icon(Icons.swap_vert, size: 19),
+              onPressed: () => setState(() {
+                final old = leg['origin'];
+                leg['origin'] = leg['destination'];
+                leg['destination'] = old;
+              }),
+            )
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(16),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(
-        children: [
-          const Icon(Icons.send_rounded, color: purple),
-          const Text(
-            ' Mpepo',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 21),
-          ),
-          const Spacer(),
-
-          IconButton.outlined(
-            tooltip: 'Notifications',
-            onPressed: () => go(context, const Inbox()),
-            icon: const Icon(Icons.notifications_outlined),
-          ),
-        ],
-      ),
-      const SizedBox(height: 18),
-      Text(
-        'Où souhaitez-vous\npartir ?',
-        style: Theme.of(
-          context,
-        ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
-      ),
-      const SizedBox(height: 14),
-      KeyedSubtree(key: formKey, child: panel([
-        SegmentedButton<int>(
-          showSelectedIcon: false,
-          style: const ButtonStyle(visualDensity: VisualDensity.compact,
-            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 3)),
-            textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Roboto', fontSize: 12, fontWeight: FontWeight.w600))),
-          segments: const [
-            ButtonSegment(value: 0, label: Text('Aller simple', textAlign: TextAlign.center)),
-            ButtonSegment(value: 1, label: Text('Aller - Retour', textAlign: TextAlign.center)),
-            ButtonSegment(value: 2, label: Text('Multi - Ville', textAlign: TextAlign.center)),
-          ],
-          selected: {mode},
-          onSelectionChanged: (s) => setState(() {
-            mode = s.first;
-            if (mode == 2 && legs.length == 1) add();
-          }),
-        ),
-        if (mode == 2)
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: Text(
-              'Recherches séparées par trajet. Aucun billet combiné.',
-            ),
-          ),
-        for (final leg in legs.take(mode == 2 ? legs.length : 1)) ...[
-          if (mode == 2)
-            Row(
-              children: [
-                Text('Trajet ${legs.indexOf(leg) + 1}'),
-                const Spacer(),
-                if (legs.length > 2)
-                  IconButton(
-                    onPressed: () => setState(() => legs.remove(leg)),
-                    icon: const Icon(Icons.close),
-                  ),
-              ],
-            ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              city(leg, 'origin'),
-              IconButton.outlined(
-                tooltip: 'Inverser',
-                onPressed: () => setState(() {
-                  final old = leg['origin'];
-                  leg['origin'] = leg['destination'];
-                  leg['destination'] = old;
-                }),
-                icon: const Icon(Icons.swap_horiz, color: purple),
-              ),
-              city(leg, 'destination'),
-            ],
-          ),
-          const Divider(height: 28),
-          Row(
-            children: [
-              const Icon(Icons.calendar_month_outlined),
-              dateButton(leg, false),
-              if (mode == 1) dateButton(leg, true),
-            ],
-          ),
-          if (mode == 2)
-            OutlinedButton(
-              onPressed: () => search(leg),
-              child: Text(leg['origin'] == '' || leg['destination'] == '' ? 'Rechercher ce trajet' : 'Chercher ${routeName(leg)}'),
-            ),
-          const Divider(),
-        ],
-        if (mode == 2 && legs.length < 5)
-          TextButton(
-            onPressed: () => setState(add),
-            child: const Text('+ Ajouter un vol'),
-          ),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            TextButton(
-              onPressed: () async {
-                final answer = await sheet<bool>(
-                  context,
-                  'Classe',
-                  Column(
+            IconButton(
+              tooltip: 'Retour',
+              onPressed: () {
+                if (Navigator.canPop(context)) {
+                  Navigator.maybePop(context);
+                } else {
+                  Scaffold.of(context).openEndDrawer();
+                }
+              },
+              icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+            ),
+            const Expanded(
+              child: Text(
+                'Réserver un vol',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Menu',
+              onPressed: () => Scaffold.of(context).openEndDrawer(),
+              icon: const Icon(Icons.format_list_bulleted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Container(
+          key: formKey,
+          margin: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: paper(30),
+          child: Row(
+            children: [
+              for (final (i, label) in [
+                'Aller simple',
+                'Aller-retour',
+                'Multiville',
+              ].indexed)
+                Expanded(
+                  child: Semantics(
+                    selected: i == mode,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        minimumSize: const Size(0, 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        backgroundColor: i == mode
+                            ? mpepoOrange
+                            : Colors.transparent,
+                        foregroundColor: i == mode
+                            ? Colors.white
+                            : Colors.black54,
+                        textStyle: const TextStyle(
+                          fontFamily: 'Roboto',
+                          fontSize: 13,
+                        ),
+                      ),
+                      onPressed: () => setState(() {
+                        mode = i;
+                        if (mode == 2 && legs.length == 1) add();
+                      }),
+                      child: Text(label, textAlign: TextAlign.center),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        Container(
+          decoration: paper(12),
+          padding: const EdgeInsets.fromLTRB(14, 22, 14, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (mode == 2)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Recherches séparées par trajet. Aucun billet combiné.',
+                  ),
+                ),
+              for (final leg in legs.take(mode == 2 ? legs.length : 1)) ...[
+                if (mode == 2)
+                  Row(
                     children: [
-                      for (final b in [false, true])
-                        ListTile(
-                          title: Text(b ? 'Affaires' : 'Économie'),
-                          trailing: b == business
-                              ? const Icon(Icons.check_circle)
-                              : null,
-                          onTap: () => Navigator.pop(context, b),
+                      Text('Trajet ${legs.indexOf(leg) + 1}'),
+                      const Spacer(),
+                      if (legs.length > 2)
+                        IconButton(
+                          onPressed: () => setState(() => legs.remove(leg)),
+                          icon: const Icon(Icons.close),
                         ),
                     ],
                   ),
-                );
-                if (answer != null && mounted)
-                  setState(() => business = answer);
-              },
-              child: Text(business ? 'Affaires' : 'Économie'),
-            ),
-            TextButton.icon(
-              onPressed: passengers,
-              icon: const Icon(Icons.person_outline),
-              label: Text(
-                '$adults adulte${adults > 1 ? "s" : ""}',
+
+                city(leg, 'origin'),
+                const SizedBox(height: 24),
+                city(leg, 'destination'),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: BookingField(
+                        'Départ',
+                        leg['departure'] == ''
+                            ? 'Choisir'
+                            : dateText(leg['departure']),
+                        () => date(leg, false),
+                        icon: Icons.schedule,
+                      ),
+                    ),
+                    if (mode != 2) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: BookingField(
+                          'Retour',
+                          mode == 1 && back != null
+                              ? dateText(iso(back!))
+                              : 'Ajouter',
+                          () {
+                            if (mode == 0) setState(() => mode = 1);
+                            date(leg, true);
+                          },
+                          icon: mode == 1 && back != null
+                              ? Icons.schedule
+                              : Icons.add,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 22),
+                if (mode == 2)
+                  action('Rechercher ce trajet', () => search(leg)),
+              ],
+              if (mode == 2 && legs.length < 5)
+                TextButton(
+                  onPressed: () => setState(add),
+                  child: const Text('+ Ajouter un vol'),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: BookingField(
+                      'Voyageurs',
+                      '$adults adulte${adults > 1 ? "s" : ""}',
+                      passengers,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: BookingField(
+                      'Classe',
+                      business ? 'Affaires' : 'Économie',
+                      cabin,
+                    ),
+                  ),
+                ],
               ),
-            ),
+              if (mode != 2) ...[
+                const SizedBox(height: 12),
+                action(
+                  'Rechercher',
+                  legs.first.values.contains('') || mode == 1 && back == null
+                      ? null
+                      : () => search(legs.first),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const Divider(height: 42),
+        const Text(
+          'À la une',
+          style: TextStyle(fontWeight: FontWeight.w500, fontSize: 20),
+        ),
+        const SizedBox(height: 16),
+        Offers(news),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(child: title('Recherches récentes')),
+            if (recent.isNotEmpty)
+              IconButton(
+                tooltip: 'Effacer',
+                onPressed: () {
+                  setState(recent.clear);
+                  unawaited(persist());
+                },
+                icon: const Icon(Icons.delete_outline),
+              ),
           ],
         ),
-        if (mode != 2)
-          action('Rechercher un vol', () => search(legs.first)),
-      ])),
-      Row(
-        children: [
-          Expanded(child: title('Recherches récentes')),
-          if (recent.isNotEmpty)
-            IconButton(
-              tooltip: 'Effacer',
-              onPressed: () {
-                setState(recent.clear);
-                unawaited(persist());
-              },
-              icon: const Icon(Icons.delete_outline),
-            ),
+        if (recent.isEmpty) ...[
+          const Text(
+            'Choisissez une destination pour préparer votre première recherche.',
+          ),
         ],
-      ),
-      if (recent.isEmpty) ...[
-        const Text(
-          'Choisissez une destination pour préparer votre première recherche.',
+        for (final t in recent)
+          Card(
+            child: ListTile(
+              title: Text(routeName(t)),
+              subtitle: Text(detail(t)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => go(context, Results(t)),
+            ),
+          ),
+        title('Découverte'),
+        SizedBox(
+          height: 206,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: destinations.length,
+            separatorBuilder: (_, index) => const SizedBox(width: 14),
+            itemBuilder: (context, i) {
+              final place = destinations[i];
+              final photo = 'assets/discover$i.jpg';
+              return SizedBox(
+                width: 260,
+                child: Material(
+                  borderRadius: BorderRadius.circular(22),
+                  clipBehavior: Clip.antiAlias,
+                  child: Ink.image(
+                    image: AssetImage(photo),
+                    fit: BoxFit.cover,
+                    child: InkWell(
+                      onTap: () => sheet<void>(
+                        context,
+                        place.name,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.asset(photo),
+                            ),
+                            title(place.country),
+                            Text(place.description),
+                            TextButton(
+                              onPressed: () => launchUrl(
+                                Uri.parse(
+                                  'https://commons.wikimedia.org/wiki/File:${place.source}',
+                                ),
+                              ),
+                              child: Text(
+                                'Photo recadrée · ${place.author} · CC BY-SA ${place.license}',
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => launchUrl(
+                                Uri.parse(
+                                  'https://creativecommons.org/licenses/by-sa/${place.license}/',
+                                ),
+                              ),
+                              child: const Text('Licence de la photo'),
+                            ),
+                            action('Arriver à ${cities[place.code]}', () {
+                              Navigator.pop(context);
+                              setState(() {
+                                if (legs.first['origin'] == place.code)
+                                  legs.first['origin'] = '';
+                                legs.first['destination'] = place.code;
+                              });
+                              Scrollable.ensureVisible(
+                                formKey.currentContext!,
+                                duration: const Duration(milliseconds: 400),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, Color(0xcc120827)],
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              place.country,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            Text(
+                              place.name,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 21,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(
+              colors: [Color(0xffa92a09), mpepoOrange],
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.stars_rounded,
+                color: Color(0xffffdf85),
+                size: 36,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Points Mpepo',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 22,
+                ),
+              ),
+              SizedBox(height: 6),
+              if (wallet == null)
+                const Text(
+                  'Solde indisponible',
+                  style: TextStyle(color: Colors.white),
+                )
+              else ...[
+                Text(
+                  '${wallet!["tier"]} · ${wallet!["points"]} points · ${wallet!["credit"]} USD',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (wallet!['expires'] != null)
+                  Text(
+                    'Expiration le ${wallet!["expires"].toString().split("T").first}',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                const Text(
+                  '100 points = 1 USD sur une prochaine réservation. Parrainez un proche et gagnez 200 points après validation de son adresse.',
+                  style: TextStyle(color: Colors.white, height: 1.45),
+                ),
+                SelectableText(
+                  'Code · ${wallet!["referral"]}',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ],
+              TextButton(
+                onPressed: loadPoints,
+                child: const Text(
+                  'Actualiser le solde',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
-      for (final t in recent)
-        Card(
-          child: ListTile(
-            title: Text(routeName(t)),
-            subtitle: Text(detail(t)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => go(context, Results(t)),
-          ),
-        ),
-      if (news.isNotEmpty) title('Actualités Mpepo'),
-      for (final item in news)
-        Card(
-          child: ListTile(
-            title: Text(item['title'] as String),
-            subtitle: Text(item['note'] as String),
-          ),
-        ),
-      title('Découverte'),
-      SizedBox(height: 206, child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: destinations.length,
-        separatorBuilder: (_, index) => const SizedBox(width: 14),
-        itemBuilder: (context, i) {
-          final place = destinations[i];
-          final photo = 'assets/discover$i.jpg';
-          return SizedBox(width: 260, child: Material(
-            borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias,
-            child: Ink.image(image: AssetImage(photo), fit: BoxFit.cover,
-              child: InkWell(onTap: () => sheet<void>(context, place.name, Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.asset(photo)),
-                  title(place.country),
-                  Text(place.description),
-                  TextButton(onPressed: () => launchUrl(Uri.parse('https://commons.wikimedia.org/wiki/File:${place.source}')),
-                    child: Text('Photo recadrée · ${place.author} · CC BY-SA ${place.license}')),
-                  TextButton(onPressed: () => launchUrl(Uri.parse('https://creativecommons.org/licenses/by-sa/${place.license}/')),
-                    child: const Text('Licence de la photo')),
-                  action('Arriver à ${cities[place.code]}', () {
-                    Navigator.pop(context);
-                    setState(() {
-                      if (legs.first['origin'] == place.code) legs.first['origin'] = '';
-                      legs.first['destination'] = place.code;
-                    });
-                    Scrollable.ensureVisible(formKey.currentContext!, duration: const Duration(milliseconds: 400));
-                  }),
-                ],
-              )), child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xcc120827)])),
-                child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(place.country, style: const TextStyle(color: Colors.white)),
-                  Text(place.name, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
-                ]),
-              )),
-            ),
-          ));
-        },
-      )),
-      const SizedBox(height: 24),
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(colors: [Color(0xff39086f), purple])),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.stars_rounded, color: Color(0xffffdf85), size: 36),
-          SizedBox(height: 12),
-          Text('Points Mpepo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22)),
-          SizedBox(height: 6),
-          if (wallet == null)
-            const Text('Solde indisponible', style: TextStyle(color: Colors.white))
-          else ...[
-            Text('${wallet!["tier"]} · ${wallet!["points"]} points · ${wallet!["credit"]} USD',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            if (wallet!['expires'] != null)
-              Text('Expiration le ${wallet!["expires"].toString().split("T").first}',
-                style: const TextStyle(color: Colors.white)),
-            const Text('100 points = 1 USD sur une prochaine réservation. Parrainez un proche et gagnez 200 points après validation de son adresse.',
-              style: TextStyle(color: Colors.white, height: 1.45)),
-            SelectableText('Code · ${wallet!["referral"]}', style: const TextStyle(color: Colors.white)),
-          ],
-          TextButton(onPressed: loadPoints, child: const Text('Actualiser le solde', style: TextStyle(color: Colors.white))),
-        ]),
-      ),
-    ]),
+    ),
   );
 }

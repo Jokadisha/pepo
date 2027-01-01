@@ -8,11 +8,16 @@ class Help extends StatefulWidget {
 
 class _HelpState extends State<Help> {
   static const topics = {
-    'Rechercher un vol': 'Choisissez vos aéroports, les dates et la classe. Touchez le nombre d’adultes pour le modifier avant la recherche.',
-    'Ajouter des passagers': 'Sélectionnez un vol puis renseignez chaque voyageur. Pour modifier le nombre de voyageurs, relancez la recherche.',
-    'Réservation et PNR': 'Après confirmation, ouvrez Billets pour retrouver le dossier. En préproduction, aucun billet utilisable ni paiement.',
-    'Annulation': 'Ouvrez le dossier dans Billets puis confirmez son annulation. En cas de doute, actualisez le dossier avant toute nouvelle demande.',
-    'Notifications': 'La cloche présente les événements de réservation enregistrés par le serveur.',
+    'Rechercher un vol':
+        'Choisissez vos aéroports, les dates et la classe. Touchez le nombre d’adultes pour le modifier avant la recherche.',
+    'Ajouter des passagers':
+        'Sélectionnez un vol puis renseignez chaque voyageur. Pour modifier le nombre de voyageurs, relancez la recherche.',
+    'Réservation et PNR':
+        'Après confirmation, ouvrez « Mes réservations » pour retrouver le dossier. En préproduction, aucun billet utilisable ni paiement.',
+    'Annulation':
+        'Ouvrez le dossier dans « Mes réservations » puis confirmez son annulation. En cas de doute, actualisez le dossier avant toute nouvelle demande.',
+    'Notifications':
+        'L’onglet Notifications présente les événements de réservation enregistrés par le serveur.',
   };
   static const support = String.fromEnvironment('SUPPORT_EMAIL');
   Future<void> contact() async {

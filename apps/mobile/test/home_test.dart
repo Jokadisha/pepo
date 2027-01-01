@@ -85,9 +85,9 @@ void main() {
     await capture(t, 'ouverture');
     await t.pump(const Duration(seconds: 2));
     await t.pumpAndSettle();
-    expect(find.text('Passer'), findsOneWidget);
+    expect(find.text('Commencer le voyage'), findsOneWidget);
     await capture(t, 'bienvenue');
-    await t.tap(find.text('Passer'));
+    await t.tap(find.text('Commencer le voyage'));
     await t.pumpAndSettle();
     expect(find.text('Se connecter'), findsOneWidget);
     expect(find.text('Code privé'), findsNothing);
@@ -104,26 +104,51 @@ void main() {
     await t.pump();
     await t.pump(const Duration(seconds: 2));
     await t.pumpAndSettle();
-    expect(find.text('Passer'), findsNothing);
+    expect(find.text('Commencer le voyage'), findsNothing);
     expect(find.text('Se connecter'), findsOneWidget);
   }, skip: !const bool.fromEnvironment('MPEPO_PRIVATE'));
 
   testWidgets('Accueil vide et navigation complète', (t) async {
+    if (Platform.environment.containsKey('MPEPO_PREVIEWS')) {
+      debugDisableShadows = false;
+      addTearDown(() {
+        debugDisableShadows = true;
+      });
+    }
     FlutterSecureStorage.setMockInitialValues({});
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     await prepareImages(t, ['discover0', 'discover1']);
-    await t.pumpWidget(RepaintBoundary(key: const ValueKey('screen'),
-      child: MaterialApp(debugShowCheckedModeBanner: false, theme: const Mpepo().theme(false), home: const Home())));
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('screen'),
+        child: MaterialApp(
+          locale: const Locale('fr'),
+          supportedLocales: const [Locale('fr')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          debugShowCheckedModeBanner: false,
+          theme: const Mpepo().theme(false),
+          home: const Home(),
+        ),
+      ),
+    );
     await t.pumpAndSettle();
-    for (final label in ['Accueil', 'Billets', 'Aide', 'Profil']) {
-      expect(find.text(label), findsOneWidget);
+    for (final label in ['Accueil', 'Mes réservations', 'Offres', 'Profil']) {
+      expect(find.byTooltip(label), findsOneWidget);
     }
     expect(find.byTooltip('Notifications'), findsOneWidget);
     expect(find.text('FIH'), findsNothing);
-    for (final text in ['Ville de départ','Ville d’arrivée','Aller simple','Aller - Retour','Multi - Ville','Découverte','Points Mpepo']) {
+    for (final text in [
+      'Ville de départ',
+      'Ville d’arrivée',
+      'Aller simple',
+      'Aller-retour',
+      'Multiville',
+      'Découverte',
+      'Points Mpepo',
+    ]) {
       expect(find.text(text), findsOneWidget);
     }
     expect(find.text('Préproduction'), findsNothing);
@@ -131,7 +156,7 @@ void main() {
     await t.ensureVisible(find.text('Points Mpepo'));
     await t.pumpAndSettle();
     await capture(t, 'decouverte');
-    await t.ensureVisible(find.text(' Mpepo'));
+    await t.ensureVisible(find.text('Réserver un vol'));
     await t.pumpAndSettle();
     await t.tap(find.text('1 adulte'));
     await t.pumpAndSettle();
@@ -141,7 +166,20 @@ void main() {
     await t.tap(find.text('Confirmer'));
     await t.pumpAndSettle();
     expect(find.text('2 adultes'), findsOneWidget);
-    await t.tap(find.text('Profil'));
+    await t.tap(find.byTooltip('Menu'));
+    await t.pumpAndSettle();
+    expect(find.text('Aide'), findsOneWidget);
+    await capture(t, 'menu');
+    await t.tap(find.text('Accueil'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Choisir'));
+    await t.pumpAndSettle();
+    expect(find.text('Date de départ'), findsOneWidget);
+    await capture(t, 'calendrier');
+    await t.tap(find.text('Sélectionner'));
+    await t.pumpAndSettle();
+    expect(find.text('Choisir'), findsNothing);
+    await t.tap(find.byTooltip('Profil'));
     await t.pumpAndSettle();
     await capture(t, 'profil');
   });
@@ -151,10 +189,21 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
-    await t.pumpWidget(RepaintBoundary(key: const ValueKey('screen'), child: MaterialApp(
-      debugShowCheckedModeBanner: false, theme: const Mpepo().theme(false), home: const Checkout({
-      'origin':'FIH','destination':'FBM','adults':2,'departure':'2030-01-01'
-    }, {}))));
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('screen'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: const Mpepo().theme(false),
+          home: const Checkout({
+            'origin': 'FIH',
+            'destination': 'FBM',
+            'adults': 2,
+            'departure': '2030-01-01',
+          }, {}),
+        ),
+      ),
+    );
     await t.pumpAndSettle();
     await capture(t, 'voyageurs');
     expect(find.byType(TextFormField), findsNWidgets(7));
@@ -167,15 +216,47 @@ void main() {
     expect(find.textContaining('Prénoms requis'), findsNWidgets(2));
   });
 
-  testWidgets('Aucune notification inventée en l’absence d’événements', (t) async {
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
-      historyContent(context, [{'status':'held'}], true, () {})))));
+  testWidgets('Aucune notification inventée en l’absence d’événements', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => historyContent(
+              context,
+              [
+                {'status': 'held'},
+              ],
+              true,
+              () {},
+            ),
+          ),
+        ),
+      ),
+    );
     expect(find.text('Aucune notification'), findsOneWidget);
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
-      historyContent(context, [{
-        'locator': 'PP1234',
-        'events': [{'status':'cancelled','at':'2026-01-01T12:00:00Z'}]
-      }], true, () {})))));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => historyContent(
+              context,
+              [
+                {
+                  'locator': 'PP1234',
+                  'events': [
+                    {'status': 'cancelled', 'at': '2026-01-01T12:00:00Z'},
+                  ],
+                },
+              ],
+              true,
+              () {},
+            ),
+          ),
+        ),
+      ),
+    );
     expect(find.text('Réservation annulée'), findsOneWidget);
     expect(find.text('PNR · PP1234'), findsOneWidget);
   });
